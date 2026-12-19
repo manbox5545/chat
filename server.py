@@ -650,70 +650,75 @@ def _wsgi_image_generation(environ, start_response):
 import accounts
 
 # Enable only on a live merchant account reserving both exact prices for Mpoxel.
-def reserved_prices():
-    return {v.strip() for v in os.getenv('MPOXEL_RESERVED_PRICES', '').split(',')}
-
-
 def billing_ready():
-    return (len(os.getenv('RAZORPAY_WEBHOOK_SECRET','').strip()) >= 24
-            and {'2999','7999'} <= reserved_prices())
+    return all(os.getenv(k, '').strip() for k in ('RAZORPAY_KEY_ID', 'RAZORPAY_KEY_SECRET', 'RAZORPAY_WEBHOOK_SECRET'))
 
 
-def grant_paid_plan(db, uid, payment_id, plan, paid_at):
+def create_order(uid, product, amount):
+    import base64, secrets, re
+    key = os.environ['RAZORPAY_KEY_ID'].strip()
+    secret = os.environ['RAZORPAY_KEY_SECRET'].strip()
+    credentials = base64.b64encode((key + ':' + secret).encode()).decode()
+    body = dict(amount=amount, currency='INR', receipt=secrets.token_hex(16))
+    req = urllib.request.Request('https://api.razorpay.com/v1/orders',
+        data=json.dumps(body).encode(), headers={'Authorization':'Basic ' + credentials,
+                                                 'Content-Type':'application/json'})
+    with urllib.request.urlopen(req, timeout=10) as response:
+        order = json.load(response)
+    if (order['amount'] != amount or order['currency'] != 'INR'
+            or not re.fullmatch(r'order_[a-zA-Z0-9]+', order['id'])):
+        raise ValueError('Unexpected order')
+    ref = accounts.database().collection('mpoxelOrders').document(order['id'])
+    ref.create(dict(uid=uid, product=product, amount=amount, createdAt=int(time.time()), status='created'))
+    return dict(key=key, order_id=order['id'], amount=amount, currency='INR')
+
+
+def prices(plan):
+    items = {'topup': 2000 if plan == 'max' else 4900}
+    if plan == 'free':
+        items['pro'] = 299900
+    if plan != 'max':
+        items['max'] = 799900
+    return items
+
+
+def fulfill(db, order_id, pid, amount, paid):
     from firebase_admin import firestore
-    ref = db.collection('mpoxelAccounts').document(uid)
-    receipt = db.collection('mpoxelPayments').document(payment_id)
+    order = db.collection('mpoxelOrders').document(order_id)
+    receipt = db.collection('mpoxelPayments').document(pid)
 
     @firestore.transactional
     def apply(tx):
-        if receipt.get(transaction=tx).exists:
-            return 'duplicate'
-        snap = ref.get(transaction=tx)
-        if not snap.exists:
+        data = order.get(transaction=tx).to_dict()
+        if not data:
             return 'unmatched'
-        old = snap.to_dict()
-        now = int(time.time())
-        active = old.get('expiresAt', 0) > now
-        if active and old.get('plan') == 'max' and plan == 'pro':
+        if data['status'] != 'created' or receipt.get(transaction=tx).exists:
+            return 'duplicate'
+        uid, product = data['uid'], data['product']
+        if data['amount'] != amount or product not in ('topup','pro','max'):
             return 'review'
-        start = max(now, old.get('expiresAt', 0)) if old.get('plan') == plan else now
-        expiry = start + 365 * 86400
-        tx.create(receipt, dict(uid=uid, plan=plan, paidAt=paid_at, expiresAt=expiry))
-        tx.update(ref, dict(plan=plan, expiresAt=expiry))
-        return 'activated'
-    return apply(db.transaction())
-
-
-def grant_topup(db, user, payment_id, amount, paid_at):
-    """Credit one pack atomically with its receipt. Amounts are in paise."""
-    from firebase_admin import firestore
-    uid = user.uid
-    ref = db.collection('mpoxelAccounts').document(uid)
-    receipt = db.collection('mpoxelPayments').document(payment_id)
-
-    @firestore.transactional
-    def apply(tx):
-        if receipt.get(transaction=tx).exists:
-            return 'duplicate'
-        snap = ref.get(transaction=tx)
-        if not snap.exists:
-            return 'unmatched'
-        admin = False
-        if accounts.owner_candidate(dict(email=user.email, email_verified=user.email_verified)):
-            owner = db.collection('mpoxelPrivate').document('owner')
-            admin = (owner.get(transaction=tx).to_dict() or {}).get('uid') == uid
-        # Apply weekly reset and any timed refill before adding the new pack.
-        record, view, _ = accounts.update(snap.to_dict(), 'account', {}, int(time.time()), admin=admin)
-        expected = 2000 if view['plan'] == 'max' else 4900
-        approved = amount == expected
-        status = 'credited' if approved else 'review'
-        tx.create(receipt, dict(uid=uid, kind='topup', plan=view['plan'], amountPaise=amount,
-                                paidAt=paid_at, status=status, credits=50 if approved else 0,
-                                expiresAt=view['reset']))
-        if approved:
+        ref = db.collection('mpoxelAccounts').document(uid)
+        old = ref.get(transaction=tx).to_dict()
+        if old is None:
+            return 'review'
+        now = int(time.time())
+        record, view, _ = accounts.update(old, 'account', {}, now)
+        info = dict(uid=uid, orderId=order_id, kind=product, amountPaise=amount, paidAt=paid)
+        if product == 'topup':
             record['bonus'] += 50
-            tx.set(ref, record)
-        return status
+            info.update(credits=50, expiresAt=view['reset'])
+        elif product == 'pro' and view['plan'] == 'max':
+            tx.update(order, dict(status='review', paymentId=pid))
+            return 'review'
+        else:
+            start = record['expiresAt'] if view['plan'] == product else now
+            expiry = start + 365 * 86400
+            record.update(plan=product, expiresAt=expiry)
+            info.update(expiresAt=expiry)
+        tx.create(receipt, info)
+        tx.update(order, dict(status='paid', paymentId=pid))
+        tx.set(ref, record)
+        return 'paid'
     return apply(db.transaction())
 
 
@@ -738,13 +743,11 @@ def razorpay_webhook(env, respond):
             return result(200, 'ignored')
         p = event['payload']['payment']['entity']
         amount = p.get('amount')
-        plan = {299900:'pro',799900:'max'}.get(amount)
-        topup = type(amount) is int and amount in (4900, 2000) and str(amount // 100) in reserved_prices()
-        if ((not plan and not topup) or p.get('currency') != 'INR' or p.get('status') != 'captured'
+        order_id = p.get('order_id') or ''
+        if (type(amount) is not int or not re.fullmatch(r'order_[a-zA-Z0-9]+', order_id) or p.get('currency') != 'INR' or p.get('status') != 'captured'
                 or p.get('captured') is not True or p.get('amount_refunded',0) != 0):
             return result(200, 'ignored')
         pid = p['id']
-        email = (p.get('email') or '').strip()
         paid = int(p['created_at'])
         now = int(time.time())
         if not re.fullmatch(r'pay_[a-zA-Z0-9]+',pid) or not now-7*86400 <= paid <= now+300:
@@ -752,23 +755,7 @@ def razorpay_webhook(env, respond):
     except (KeyError, TypeError, ValueError, AttributeError, OverflowError):
         return result(400, 'invalid payload')
     try:
-        db = accounts.database()
-        from firebase_admin import auth
-        if not email:
-            status = 'unmatched'
-        else:
-            try:
-                user = auth.get_user_by_email(email)
-            except (auth.UserNotFoundError, ValueError):
-                user = None
-            if (not user or not user.email_verified or user.disabled
-                    or not any(i.provider_id == 'google.com' for i in user.provider_data)
-                    or user.user_metadata.creation_timestamp > (paid+1)*1000):
-                status = 'unmatched'
-            elif topup:
-                status = grant_topup(db, user, pid, amount, paid)
-            else:
-                status = grant_paid_plan(db, user.uid, pid, plan, paid)
+        status = fulfill(accounts.database(), order_id, pid, amount, paid)
         if status in ('review','unmatched'):
             print('Mpoxel payment needs manual review', pid, status, flush=True)
         return result(200, status)
@@ -778,7 +765,7 @@ def razorpay_webhook(env, respond):
 
 def protected(environ, respond, path):
     action=path[5:]
-    if action not in (*accounts.COST,'account','refill'):
+    if action not in (*accounts.COST,'account','refill','order','order-status'):
         return _wsgi_json(respond,404,{'error':'Unknown endpoint'})
     try:
         uid=accounts.identity(environ.get('HTTP_AUTHORIZATION',''))
@@ -791,6 +778,27 @@ def protected(environ, respond, path):
     except (ValueError,OverflowError) as err:
         return _wsgi_json(respond,400,{'error':str(err)})
     try:
+        if action == 'order-status':
+            import re
+            oid = data.get('order_id')
+            if not isinstance(oid,str) or not re.fullmatch(r'order_[a-zA-Z0-9]+',oid):
+                return _wsgi_json(respond,400,{'error':'Invalid order'})
+            row = accounts.database().collection('mpoxelOrders').document(oid).get().to_dict()
+            if not row or row['uid'] != uid[0]:
+                return _wsgi_json(respond,404,{'error':'Order unavailable'})
+            return _wsgi_json(respond,200,{'status':row['status']})
+        if action == 'order':
+            if not billing_ready():
+                return _wsgi_json(respond,503,{'error':'Checkout is not configured.'})
+            view,_ = accounts.transact(uid,'account',{})
+            item = data.get('product')
+            if not isinstance(item,str) or item not in prices(view['plan']):
+                return _wsgi_json(respond,400,{'error':'Refresh your plan before checkout.'})
+            try:
+                order = create_order(uid[0],item,prices(view['plan'])[item])
+            except Exception:
+                return _wsgi_json(respond,502,{'error':'Could not create Razorpay order. Try again later.'})
+            return _wsgi_json(respond,200,order)
         view,receipt=accounts.transact(uid,action,data)
     except accounts.Denied as err:
         return _wsgi_json(respond,403,{'error':str(err)})
