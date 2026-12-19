@@ -650,9 +650,13 @@ def _wsgi_image_generation(environ, start_response):
 import accounts
 
 # Enable only on a live merchant account reserving both exact prices for Mpoxel.
+def reserved_prices():
+    return {v.strip() for v in os.getenv('MPOXEL_RESERVED_PRICES', '').split(',')}
+
+
 def billing_ready():
     return (len(os.getenv('RAZORPAY_WEBHOOK_SECRET','').strip()) >= 24
-            and os.getenv('MPOXEL_RESERVED_PRICES') == '2999,7999')
+            and {'2999','7999'} <= reserved_prices())
 
 
 def grant_paid_plan(db, uid, payment_id, plan, paid_at):
@@ -680,6 +684,39 @@ def grant_paid_plan(db, uid, payment_id, plan, paid_at):
     return apply(db.transaction())
 
 
+def grant_topup(db, user, payment_id, amount, paid_at):
+    """Credit one pack atomically with its receipt. Amounts are in paise."""
+    from firebase_admin import firestore
+    uid = user.uid
+    ref = db.collection('mpoxelAccounts').document(uid)
+    receipt = db.collection('mpoxelPayments').document(payment_id)
+
+    @firestore.transactional
+    def apply(tx):
+        if receipt.get(transaction=tx).exists:
+            return 'duplicate'
+        snap = ref.get(transaction=tx)
+        if not snap.exists:
+            return 'unmatched'
+        admin = False
+        if accounts.owner_candidate(dict(email=user.email, email_verified=user.email_verified)):
+            owner = db.collection('mpoxelPrivate').document('owner')
+            admin = (owner.get(transaction=tx).to_dict() or {}).get('uid') == uid
+        # Apply weekly reset and any timed refill before adding the new pack.
+        record, view, _ = accounts.update(snap.to_dict(), 'account', {}, int(time.time()), admin=admin)
+        expected = 2000 if view['plan'] == 'max' else 4900
+        approved = amount == expected
+        status = 'credited' if approved else 'review'
+        tx.create(receipt, dict(uid=uid, kind='topup', plan=view['plan'], amountPaise=amount,
+                                paidAt=paid_at, status=status, credits=50 if approved else 0,
+                                expiresAt=view['reset']))
+        if approved:
+            record['bonus'] += 50
+            tx.set(ref, record)
+        return status
+    return apply(db.transaction())
+
+
 def razorpay_webhook(env, respond):
     import hashlib, hmac, re
     def result(code, status):
@@ -700,8 +737,10 @@ def razorpay_webhook(env, respond):
         if event.get('event') != 'payment.captured':
             return result(200, 'ignored')
         p = event['payload']['payment']['entity']
-        plan = {299900:'pro',799900:'max'}.get(p.get('amount'))
-        if (not plan or p.get('currency') != 'INR' or p.get('status') != 'captured'
+        amount = p.get('amount')
+        plan = {299900:'pro',799900:'max'}.get(amount)
+        topup = type(amount) is int and amount in (4900, 2000) and str(amount // 100) in reserved_prices()
+        if ((not plan and not topup) or p.get('currency') != 'INR' or p.get('status') != 'captured'
                 or p.get('captured') is not True or p.get('amount_refunded',0) != 0):
             return result(200, 'ignored')
         pid = p['id']
@@ -726,6 +765,8 @@ def razorpay_webhook(env, respond):
                     or not any(i.provider_id == 'google.com' for i in user.provider_data)
                     or user.user_metadata.creation_timestamp > (paid+1)*1000):
                 status = 'unmatched'
+            elif topup:
+                status = grant_topup(db, user, pid, amount, paid)
             else:
                 status = grant_paid_plan(db, user.uid, pid, plan, paid)
         if status in ('review','unmatched'):
