@@ -1567,6 +1567,33 @@ body::before {
 
 </style>
 
+<style>
+#modeSwitch{margin-top:9px;background:transparent;border-color:#8886;box-shadow:none;letter-spacing:.12em;font-size:12px}
+#modeSwitch:hover{background:#8882}
+body.work,body.work .main,body.work #mpoxel-chat,body.work #mpoxel-chat :is(.chat-window,.chat-body,.chat-layout,.chat-footer,.chat-messages-list,.chat-message-from-bot){background:#000!important;color:#eee!important;border-color:transparent!important;box-shadow:none!important}
+body.work{--accent:#fff;--border:#292929;--muted:#aaa;--panel:#121212;--bg:black}
+.work:before{display:none}
+.work :is(.sidebar,.navbar,.nav-btn,.sidebar-bottom),.work #mpoxel-chat .mpoxel-attach-menu{background:#090909!important;border-color:#252525!important}
+.work :is(.brand,.model-label,.history-item,.sidebar-info,.section-title,.online,.mpoxel-composer-note,.mpoxel-message-time,.mpoxel-attach-menu-wrap,.mpoxel-code-block,.mpoxel-welcome-icon){filter:grayscale(1)}
+.work .new-chat:not(#modeSwitch),.work #mpoxel-chat .mpoxel-send-button{background:white!important;color:black!important;box-shadow:none}
+.work #mpoxel-chat :is(.chat-inputs,.chat-message-from-user,.mpoxel-attach-trigger,.mpoxel-inline-code){background:#181818!important;color:white!important;border-color:#363636!important;box-shadow:none!important}
+.work #mpoxel-chat textarea{background:transparent!important;color:white!important}
+.work #mpoxel-chat .mpoxel-welcome p{color:#aaa}
+.work #mpoxel-chat .mpoxel-welcome-icon{background:#171717;border:1px solid #444;color:white;box-shadow:0 0 65px #fff2}
+#mpoxel-chat .mpoxel-message-text,#mpoxel-chat .chat-inputs textarea{font-family:"Inter Variable","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;font-size:16px;letter-spacing:-.012em}
+.work #mpoxel-chat .chat-message-from-bot{padding-inline:3px;max-width:min(98%,760px)}
+.workCard{width:min(480px,100%);margin:15px 0 5px;padding:16px;background:#131313;border:1px solid #333;border-radius:16px;color:#fafafa;font-size:14px;white-space:normal}
+.workCard strong{display:block;margin-bottom:12px}
+.workCard button,.workPrompts button{display:block;background:#202020;color:#eee;border:1px solid #383838;border-radius:11px;padding:10px 13px;margin:6px 0;cursor:pointer;font:inherit;text-align:left}
+.workCard button:hover,.workPrompts button:hover{background:#333}
+.workCard input,.workCard progress,.workCard img{display:block;width:100%;accent-color:#8ce5cf;margin:6px 0 12px;border-radius:8px}
+.workPrompts{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin-top:14px;font-size:13px}
+@media(prefers-reduced-motion:no-preference){
+::view-transition-old(root){animation:none}
+::view-transition-new(root){animation:revealMode .58s cubic-bezier(.2,.7,.2,1)}
+@keyframes revealMode{from{clip-path:circle(0 at var(--origin))}to{clip-path:circle(150vmax at var(--origin))}}
+}
+</style>
 </head>
 
 <body>
@@ -1631,6 +1658,7 @@ body::before {
 
     </button>
 
+    <button class="new-chat" id="modeSwitch">[ WORK ]</button>
     <div class="section-title">
 
       Recent conversations
@@ -1987,6 +2015,103 @@ document.addEventListener('fullscreenchange', () => {
   $('fullscreenBtn').textContent = document.fullscreenElement ? '⊡' : '⛶';
 });
 
+let workMode = mpoxelStorage.getItem('mpoxel.mode') === 'work';
+function setMode(active){
+  workMode=active;
+  document.body.classList.toggle('work',active);
+  $('modeSwitch').textContent=active?'[ CHAT ]':'[ WORK ]';
+  document.querySelector('meta[name="theme-color"]').content=active?'#000000':'#080b18';
+  mpoxelStorage.setItem('mpoxel.mode',active?'work':'chat');
+}
+setMode(workMode);
+$('modeSwitch').onclick=e=>{
+  document.documentElement.style.setProperty('--origin',e.clientX+'px '+e.clientY+'px');
+  const update=()=>{
+    setMode(!workMode);
+    closeSidebar();
+    if(!messages.length && !streamingReply) renderMessages();
+  };
+  if(document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.startViewTransition(update);
+  else update();
+};
+function addNode(parent,tag,label=''){
+  const el=document.createElement(tag);
+  el.textContent=label; parent.append(el); return el;
+}
+function workWelcome(welcome,heading,paragraph){
+  heading.textContent='What are we working on?';
+  paragraph.textContent='Explore an idea, compare data or test your knowledge.';
+  const choices=addNode(welcome,'div'); choices.className='workPrompts';
+  for(const [title,prompt] of [
+    ['Compare data','Chart these example monthly visits: April 420, May 680, June 930.'],
+    ['Try a slider','Show how distance changes with time at 60 km/h using an interactive slider.'],
+    ['Quick quiz','Quiz me on JavaScript arrays with one interactive question.']
+  ]) addNode(choices,'button',title).onclick=()=>{ $('messageInput').value=prompt; $('messageInput').focus(); };
+}
+function readVisual(reply){
+  const marker=/^\x60{3}work\s*\n/m.exec(reply.text);
+  if(!marker) return;
+  const raw=reply.text.slice(marker.index+marker[0].length).split('\x60\x60\x60')[0];
+  try {
+    const v=JSON.parse(raw);
+    if(typeof v.title==='string' && (
+      (v.type==='chart' && Array.isArray(v.items) && v.items.length && v.items.every(i=>Array.isArray(i)&&typeof i[0]==='string'&&Number.isFinite(i[1])&&i[1]>=0)) ||
+      (v.type==='slider' && [v.max,v.rate].every(Number.isFinite) && v.max>0 && Number.isFinite(v.max*v.rate)) ||
+      (v.type==='quiz' && Array.isArray(v.options) && v.options.length>=2 && v.options.length<=6 && v.options.every(x=>typeof x==='string') && Number.isInteger(v.answer) && v.options[v.answer]) ||
+      (v.type==='image' && typeof v.prompt==='string' && v.prompt.trim())
+    )) reply.visual=v;
+  } catch {}
+  reply.text=reply.text.slice(0,marker.index).trim() || reply.visual?.title || 'Please try asking for the example again.';
+}
+function drawVisual(parent,message){
+  const v=message.visual;
+  const card=addNode(parent,'section'); card.className='workCard';
+  addNode(card,'strong',v.title);
+  if(v.type==='chart'){
+    const items=v.items.slice(0,12);
+    const max=Math.max(1,...items.map(i=>i[1]));
+    const rows=addNode(card,'div');
+    let sorted=false;
+    const sort=addNode(card,'button','Sort by value');
+    function paint(){
+      rows.replaceChildren();
+      for(const [name,n] of sorted?[...items].sort((a,b)=>b[1]-a[1]):items){
+        const label=addNode(rows,'label',name+' · '+n.toLocaleString());
+        const bar=addNode(label,'progress');bar.max=max;bar.value=n;
+      }
+    }
+    sort.onclick=()=>{sorted=!sorted;sort.textContent=sorted?'Original order':'Sort by value';paint()};
+    paint();
+  } else if(v.type==='slider'){
+    const output=addNode(card,'output');
+    const input=addNode(card,'input');input.type='range';input.max=100;input.value=50;
+    input.setAttribute('aria-label',v.input);
+    input.oninput=()=>{
+      const x=Number(input.value)/100*v.max;
+      output.textContent=x.toLocaleString()+' '+v.input+' → '+(x*v.rate).toLocaleString()+' '+v.output;
+      input.setAttribute('aria-valuetext',output.textContent);
+    }; input.oninput();
+  } else if(v.type==='quiz'){
+    const result=document.createElement('output');
+    v.options.forEach((option,i)=>{
+      addNode(card,'button',option).onclick=()=>{result.textContent=i===v.answer?'Correct! '+(v.why||''):'Try another answer.'};
+    });card.append(result);
+  } else if(!message.imageUrl){
+    const button=addNode(card,'button','Generate illustration');
+    button.onclick=async()=>{
+      button.disabled=true;button.textContent='Creating illustration…';
+      try{
+        message.imageUrl=await generateImage(v.prompt.slice(0,1800));
+        button.remove();
+        const img=addNode(card,'img');img.alt=v.title;img.src=message.imageUrl;
+        img.onclick=()=>downloadGeneratedImage(message.imageUrl);
+        persistState();
+      } catch {button.disabled=false;button.textContent='Image unavailable · Retry'}
+    };
+    if(message.autoImage){delete message.autoImage;button.click()}
+  }
+}
+
 function showWelcomeIfEmpty() {
   const welcome = document.createElement('div');
   welcome.className = 'mpoxel-welcome';
@@ -1994,7 +2119,7 @@ function showWelcomeIfEmpty() {
   const heading = document.createElement('h2'); heading.textContent = 'Welcome to Mpoxel AI';
   const paragraph = document.createElement('p');
   paragraph.textContent = 'Your intelligent workspace. Ask a question, share an image, or upload a document.';
-  welcome.append(icon, heading, paragraph); $('messagesList').appendChild(welcome);
+  welcome.append(icon, heading, paragraph); if(workMode) workWelcome(welcome,heading,paragraph); $('messagesList').appendChild(welcome);
 }
 function renderHistory() {
   const container = $('history'); container.replaceChildren();
@@ -2107,7 +2232,7 @@ function renderMpoxelMarkdown(source) {
 function createMessageElement(message) {
   const bubble = document.createElement('div');
   bubble.className = 'chat-message ' + (message.role === 'user' ? 'chat-message-from-user' : 'chat-message-from-bot');
-  if (message.text) {
+  if (message.text || (message.streaming && !message.imageJob)) {
     const text = document.createElement('div'); text.className = 'mpoxel-message-text';
     text.innerHTML = message.role === 'assistant' ? renderMpoxelMarkdown(message.text) : escapeMessageHtml(message.text).replace(/\n/g, '<br>');
     bubble.appendChild(text);
@@ -2116,6 +2241,7 @@ function createMessageElement(message) {
     dots.setAttribute('aria-label','Mpoxel AI is thinking');
     dots.innerHTML = '<i></i><i></i><i></i>'; bubble.appendChild(dots);
   }
+  if(message.visual) drawVisual(bubble,message);
   if (message.imageUrl) {
     const image = document.createElement('img'); image.className = 'mpoxel-image-result';
     image.src = message.imageUrl; image.alt = 'Generated image'; image.loading = 'lazy';
@@ -2223,12 +2349,13 @@ function fileToBase64(file) {
   });
 }
 async function streamGeminiResponse({ text, attachments }) {
+  const useVisuals=workMode;
   const response = await fetch(API_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'Accept': 'text/event-stream' },
     cache: 'no-store',
     body: JSON.stringify({
-      text,
+      text, work: workMode,
       history: messages.slice(0, -1).slice(-12).map(item => ({
         role: item.role === 'assistant' ? 'model' : item.role,
         text: item.text || ''
@@ -2276,7 +2403,7 @@ async function streamGeminiResponse({ text, attachments }) {
     if (typeof item.text === 'string' && item.text) {
       streamingReply.text += item.text;
       if (liveTextElement) {
-        liveTextElement.innerHTML = renderMpoxelMarkdown(streamingReply.text);
+        liveTextElement.innerHTML = renderMpoxelMarkdown(useVisuals ? streamingReply.text.split(/^\x60{3}work/m)[0] : streamingReply.text);
       }
       const list = $('messagesList');
       if (list) list.scrollTop = list.scrollHeight;
@@ -2307,6 +2434,7 @@ async function streamGeminiResponse({ text, attachments }) {
   }
 
   const finalReply = { ...streamingReply, streaming: false };
+  if(useVisuals) readVisual(finalReply);
   streamingReply = null;
   messages.push(finalReply);
   messagesByChat[activeConversationId] = messages;
@@ -2316,6 +2444,7 @@ async function streamGeminiResponse({ text, attachments }) {
 
   persistState();
   renderHistory();
+  if(finalReply.visual?.type==='image') finalReply.autoImage=true;
   renderMessages();
 }
 

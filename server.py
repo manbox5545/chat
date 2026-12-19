@@ -177,7 +177,21 @@ def resolve_attachment_mime_type(attachment):
     return mime_type
 
 
-def build_payload(user_text, history, attachments):
+WORK_GUIDE = """
+In Work mode give a concise, self-contained answer. Whenever useful for explaining a concept,
+comparing data, showing an illustration or testing understanding, append one interactive card.
+End with a fenced block starting on its own line with ```work then a newline, one valid JSON
+object and a closing fence. Adapt one example to the topic. Never present example data as real.
+{"type":"chart","title":"Visits","items":[["April",420],["May",680]]}
+{"type":"slider","title":"Distance at 60 km/h","input":"hours","output":"km","max":10,"rate":60}
+{"type":"quiz","title":"2 + 2?","options":["3","4","5"],"answer":1,"why":"Two pairs make four."}
+{"type":"image","title":"Forest canopy","prompt":"An overhead illustration of a forest canopy"}
+Charts use 2–12 nonnegative values. Slider calculates output = input times rate from zero to max.
+Quiz answer is a zero-based index. Use images for visual subjects, never for precise data.
+Do not include private user details in image prompts. Skip cards for casual conversation.
+"""
+
+def build_payload(user_text, history, attachments, work=False):
     contents = []
 
     # Keep recent context only. Avoid sending oversized histories every turn.
@@ -250,7 +264,7 @@ def build_payload(user_text, history, attachments):
                     "'Hi, I am Mpoxel AI' in every reply; greet only when the user greets you. "
                     "Avoid generic filler, exaggerated enthusiasm, and unnecessary headings. "
                     "Use clean Markdown only when it improves readability: short paragraphs, "
-                    "clear bullets for lists, and fenced code blocks for code."
+                    "clear bullets for lists, and fenced code blocks for code." + (WORK_GUIDE if work else "")
                 )
             }]
         },
@@ -557,7 +571,7 @@ class MpoxelHandler(SimpleHTTPRequestHandler):
                 })
                 return
 
-            payload = build_payload(user_text, history, attachments)
+            payload = build_payload(user_text, history, attachments, request_data.get("work") is True)
             upstream = open_gemini_stream(payload)
 
             # Start the browser stream as soon as Gemini accepts the request.
@@ -743,7 +757,7 @@ def _wsgi_chat(environ, start_response):
                 {"error": "Mpoxel AI is busy. Please try again shortly."},
             )
 
-        payload = build_payload(user_text, history, attachments)
+        payload = build_payload(user_text, history, attachments, request_data.get("work") is True)
         upstream = open_gemini_stream(payload)
 
         start_response(
