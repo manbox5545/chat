@@ -78,9 +78,8 @@ def update(record, action, data, now, *, admin=False):
               admin=admin,expiresAt=a.get('expiresAt',0) if plan!='free' and not admin else 0,models=list(allowed))
     return a,view,receipt
 
-def identity(header):
+def database():
     global _db
-    if not header.startswith('Bearer '): raise Denied('Sign in first.')
     import firebase_admin
     from firebase_admin import auth, credentials, firestore
     with _lock:
@@ -89,6 +88,12 @@ def identity(header):
                 firebase_admin.initialize_app(credentials.Certificate(json.loads(os.environ['FIREBASE_ADMIN_JSON'])),
                                               {'projectId':'mpoxel-ai'})
             _db=firestore.client()
+    return _db
+
+def identity(header):
+    if not header.startswith('Bearer '): raise Denied('Sign in first.')
+    from firebase_admin import auth
+    database()
     try:
         claims=auth.verify_id_token(header[7:],check_revoked=True)
     except (auth.InvalidIdTokenError,auth.UserDisabledError,auth.UserNotFoundError,ValueError):

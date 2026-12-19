@@ -649,6 +649,92 @@ def _wsgi_image_generation(environ, start_response):
 
 import accounts
 
+# Enable only on a live merchant account reserving both exact prices for Mpoxel.
+def billing_ready():
+    return (len(os.getenv('RAZORPAY_WEBHOOK_SECRET','').strip()) >= 24
+            and os.getenv('MPOXEL_RESERVED_PRICES') == '2999,7999')
+
+
+def grant_paid_plan(db, uid, payment_id, plan, paid_at):
+    from firebase_admin import firestore
+    ref = db.collection('mpoxelAccounts').document(uid)
+    receipt = db.collection('mpoxelPayments').document(payment_id)
+
+    @firestore.transactional
+    def apply(tx):
+        if receipt.get(transaction=tx).exists:
+            return 'duplicate'
+        snap = ref.get(transaction=tx)
+        if not snap.exists:
+            return 'unmatched'
+        old = snap.to_dict()
+        now = int(time.time())
+        active = old.get('expiresAt', 0) > now
+        if active and old.get('plan') == 'max' and plan == 'pro':
+            return 'review'
+        start = max(now, old.get('expiresAt', 0)) if old.get('plan') == plan else now
+        expiry = start + 365 * 86400
+        tx.create(receipt, dict(uid=uid, plan=plan, paidAt=paid_at, expiresAt=expiry))
+        tx.update(ref, dict(plan=plan, expiresAt=expiry))
+        return 'activated'
+    return apply(db.transaction())
+
+
+def razorpay_webhook(env, respond):
+    import hashlib, hmac, re
+    def result(code, status):
+        return _wsgi_json(respond, code, {'status': status})
+    if not billing_ready():
+        return result(503, 'disabled')
+    try:
+        size = int(env.get('CONTENT_LENGTH') or 0)
+        if not 0 < size <= 131072:
+            return result(400, 'invalid length')
+        raw = env['wsgi.input'].read(size)
+        secret = os.environ['RAZORPAY_WEBHOOK_SECRET'].strip().encode()
+        expected = hmac.new(secret, raw, hashlib.sha256).hexdigest()
+        sig = env.get('HTTP_X_RAZORPAY_SIGNATURE','')
+        if not sig.isascii() or not hmac.compare_digest(expected, sig):
+            return result(401, 'invalid signature')
+        event = json.loads(raw)
+        if event.get('event') != 'payment.captured':
+            return result(200, 'ignored')
+        p = event['payload']['payment']['entity']
+        plan = {299900:'pro',799900:'max'}.get(p.get('amount'))
+        if (not plan or p.get('currency') != 'INR' or p.get('status') != 'captured'
+                or p.get('captured') is not True or p.get('amount_refunded',0) != 0):
+            return result(200, 'ignored')
+        pid = p['id']
+        email = (p.get('email') or '').strip()
+        paid = int(p['created_at'])
+        now = int(time.time())
+        if not re.fullmatch(r'pay_[a-zA-Z0-9]+',pid) or not now-7*86400 <= paid <= now+300:
+            return result(400, 'invalid payment')
+    except (KeyError, TypeError, ValueError, AttributeError, OverflowError):
+        return result(400, 'invalid payload')
+    try:
+        db = accounts.database()
+        from firebase_admin import auth
+        if not email:
+            status = 'unmatched'
+        else:
+            try:
+                user = auth.get_user_by_email(email)
+            except (auth.UserNotFoundError, ValueError):
+                user = None
+            if (not user or not user.email_verified or user.disabled
+                    or not any(i.provider_id == 'google.com' for i in user.provider_data)
+                    or user.user_metadata.creation_timestamp > (paid+1)*1000):
+                status = 'unmatched'
+            else:
+                status = grant_paid_plan(db, user.uid, pid, plan, paid)
+        if status in ('review','unmatched'):
+            print('Mpoxel payment needs manual review', pid, status, flush=True)
+        return result(200, status)
+    except Exception:
+        return result(503, 'retry')
+
+
 def protected(environ, respond, path):
     action=path[5:]
     if action not in (*accounts.COST,'account','refill'):
@@ -669,6 +755,7 @@ def protected(environ, respond, path):
         return _wsgi_json(respond,403,{'error':str(err)})
     except Exception:
         return _wsgi_json(respond,503,{'error':'Account database unavailable.'})
+    view["billingReady"] = billing_ready()
     if not receipt: return _wsgi_json(respond,200,view)
     environ['mpoxel.body']=data
     environ['mpoxel.model']=accounts.models(view['plan'])[data.get('model','standard')]
@@ -697,6 +784,7 @@ def _mpoxel_wsgi_application(environ, start_response):
     path = urllib.parse.unquote(environ.get("PATH_INFO", "/") or "/")
 
     if method == "POST":
+        if path == "/api/razorpay/webhook": return razorpay_webhook(environ,start_response)
         if path.startswith("/api/"): return protected(environ,start_response,path)
         return _wsgi_json(start_response,404,{"error":"Unknown endpoint"})
 
