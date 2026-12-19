@@ -1644,7 +1644,7 @@ body.work{--accent:#fff;--border:#292929;--muted:#aaa;--panel:#121212;--bg:black
 <small id="billingNote" hidden>Checkout is currently unavailable.</small>
 <div id="payNotice" role="status"></div><div id="planError" role="alert"></div>
 <article>Model &nbsp; <select id="chooseModel" aria-label="AI model"></select></article>
-<article><b>Free · ₹0</b><br>100 weekly points · Standard chat</article>
+<article><b>Free · ₹0</b><br>100 weekly points · Chat and WORK · 2× hourly cost for WORK messages</article>
 <article><b>Mpoxel AI Pro · ₹2,999/year</b><br>200 weekly points · WORK · g-little boy
 <div id="proCheckout" hidden style="margin-top:12px">
 <small>Access lasts 365 days from activation. Save your payment ID.</small>
@@ -1657,7 +1657,7 @@ body.work{--accent:#fff;--border:#292929;--muted:#aaa;--panel:#121212;--bg:black
 <button type="button" data-buy="max">Pay ₹7,999</button>
 </div></article>
 <article><div id="topOffer"></div><button type="button" data-buy="topup" id="buyTop" hidden>Buy 50 credits</button></article>
-<small>Each chat costs 1 credit. Image prompts cost 1 and rendering costs 4. Every 10 regular credits used costs 1 weekly point. Empty tanks refill after an hour. Balances reset Monday at midnight IST.</small>
+<small>Chat costs 1 credit. Free WORK uses 2 hourly credits per message, or the last 1 if only 1 remains. Paid WORK uses 1. Image prompts cost 1 and rendering costs 4. Every 10 regular messages cost 1 weekly point, including WORK. Image credits count toward that limit too. Empty tanks refill after an hour. Balances reset Monday at midnight IST.</small>
 <article><button id="logout">Sign out</button></article></dialog>
 <div id="intro">
 
@@ -2076,16 +2076,21 @@ document.addEventListener('fullscreenchange', () => {
 });
 
 let workMode = mpoxelStorage.getItem('mpoxel.mode') === 'work';
+function updateModeLabel(){
+  const button=$('modeSwitch');
+  button.textContent=(workMode?'[ CHAT ]':'[ WORK ]')+
+    (!workMode && button.dataset.plan==='free'?' · 2× credits':'');
+}
 function setMode(active){
   workMode=active;
   document.body.classList.toggle('work',active);
-  $('modeSwitch').textContent=active?'[ CHAT ]':'[ WORK ]';
+  updateModeLabel();
   document.querySelector('meta[name="theme-color"]').content=active?'#000000':'#080b18';
   mpoxelStorage.setItem('mpoxel.mode',active?'work':'chat');
 }
 setMode(workMode);
 $('modeSwitch').onclick=e=>{
-  if(!account || account.plan==='free'){plans.showModal();return}
+  if(!account){plans.showModal();return}
   document.documentElement.style.setProperty('--origin',e.clientX+'px '+e.clientY+'px');
   const update=()=>{
     setMode(!workMode);
@@ -2968,7 +2973,7 @@ function drawBalance(){
   $('balance').textContent=name+'  ·  '+a.credits+' credits  ·  '+(a.weekly??'∞')+' wk';
   $('who').textContent=signedUser.email;
   $('tier').textContent='Mpoxel AI '+name+(a.admin?' · Admin':'');
-  $('tank').textContent=a.credits+' / 100 credits  ·  '+a.bonus+' extra';
+  $('tank').textContent=a.credits+' / 100 credits  ·  '+a.bonus+' extra'+(a.plan==='free'?' · WORK uses 2× hourly credits':'');
   $('fuel').value=a.credits;
   $('weekLabel').textContent=a.limit===null?'Unlimited weekly usage':a.weekly+' / '+a.limit+' weekly points';
   $('weekly').hidden=a.limit===null;$('weekly').style.display=a.limit===null?'none':'block';
@@ -2980,8 +2985,8 @@ function drawBalance(){
   const select=$('chooseModel'),prev=select.value;
   select.replaceChildren(...a.models.map(x=>new Option(x==='standard'?'Standard':x,x)));
   if(a.models.includes(prev))select.value=prev;
-  if(a.plan==='free' && workMode){setMode(false);if(!messages.length)renderMessages()}
-  $('modeSwitch').textContent=a.plan==='free'?'[ WORK ] · PRO':workMode?'[ CHAT ]':'[ WORK ]';
+  $('modeSwitch').dataset.plan=a.plan;
+  updateModeLabel();
 }
 async function authorized(url,opts){
   if(!signedUser || signedUser.uid!==authInstance.currentUser?.uid)throw Error('Please sign in again.');

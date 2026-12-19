@@ -53,13 +53,11 @@ def update(record, action, data, now, *, admin=False):
         a.update(credits=100,ready=0,spent=a['spent']+100)
     elif action=='refund':
         if data['week']==week:
-            a['spent']=max(0,a['spent']-data['regular'])
+            a['spent']=max(0,a['spent']-data.get('weeklyDebit',data['regular']))
             a['bonus']+=data['extra']
             a['credits']=min(100,a['credits']+data['regular'])
             if a['credits']: a['ready']=0
     elif action in COST:
-        if data.get('work') and plan=='free':
-            raise Denied('WORK requires Pro or Max.')
         if not isinstance(label,str) or label not in allowed:
             raise Denied('Model unavailable on this plan.')
         cost=COST[action]
@@ -67,11 +65,15 @@ def update(record, action, data, now, *, admin=False):
         extra=cost-regular
         if extra>a['bonus']:
             raise Denied('Insufficient credits or weekly points. Check your account.')
-        a['credits']-=regular
+        # WORK on Free uses the hourly tank faster, never extra weekly points or paid credits.
+        hourly = regular
+        if plan == 'free' and action == 'chat' and data.get('work') is True:
+            hourly = min(a['credits'], 2 * regular)
+        a['credits']-=hourly
         a['spent']+=regular
         a['bonus']-=extra
         if not a['credits'] and not a['ready']: a['ready']=now+3600
-        receipt=dict(week=week,regular=regular,extra=extra)
+        receipt=dict(week=week,regular=hourly,weeklyDebit=regular,extra=extra)
     remaining=None if cap is None else max(0,cap-a['spent'])/10
     view=dict(plan=plan,credits=a['credits'],bonus=a['bonus'],weekly=remaining,
               limit=None if cap is None else cap//10,reset=week+604800,ready=a['ready'],
