@@ -815,16 +815,25 @@ def protected(environ, respond, path):
             ok=status.startswith('2')
             return respond(status,headers,exc_info)
         delivered=False
+        reply_chars=0
         try:
             handler={'chat':_wsgi_chat,'image-prompt':_wsgi_image_prompt,
                      'generate-image':_wsgi_image_generation}[action]
             for packet in handler(environ,begin):
                 if ok and (action!='chat' or packet.startswith(b'data: {"text":')):
                     delivered=True
+                    if "promptChars" in receipt:
+                        reply_chars += len(json.loads(packet[6:])["text"])
                 yield packet
         finally:
             if not delivered:
                 accounts.transact(uid,'refund',receipt)
+            elif 'promptChars' in receipt:
+                cost = accounts.message_cost(receipt['work'], receipt['promptChars'], reply_chars)
+                unused = receipt['regular'] - cost
+                if unused > 0:
+                    accounts.transact(uid,'refund',dict(week=receipt['week'], regular=unused,
+                                                        weeklyDebit=0, extra=0))
     return run()
 
 def _mpoxel_wsgi_application(environ, start_response):

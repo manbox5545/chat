@@ -27,6 +27,13 @@ def owner_candidate(claims):
             and claims.get('firebase',{}).get('sign_in_provider')=='google.com'
             and claims.get('email','').casefold()==owner)
 
+def message_cost(work, prompt_chars, reply_chars):
+    # Character counts include generated code and diagrams. Each attachment
+    # contributes 500 prompt characters, independent of base64 size.
+    units = prompt_chars + reply_chars
+    return min(50, 20 + units // 100) if work else min(15, 10 + units // 300)
+
+
 def update(record, action, data, now, *, admin=False):
     day=datetime.fromtimestamp(now,IST)
     monday=(day-timedelta(days=day.weekday())).replace(hour=0,minute=0,second=0,microsecond=0)
@@ -65,15 +72,19 @@ def update(record, action, data, now, *, admin=False):
         extra=cost-regular
         if extra>a['bonus']:
             raise Denied('Insufficient credits or weekly points. Check your account.')
-        # WORK on Free uses the hourly tank faster, never extra weekly points or paid credits.
-        hourly = regular
-        if plan == 'free' and action == 'chat' and data.get('work') is True:
-            hourly = min(a['credits'], 2 * regular)
+        # Reserve the largest possible hourly debit until the stream ends.
+        metered = plan == 'free' and action == 'chat' and regular > 0
+        work = data.get('work') is True
+        hourly = min(a['credits'], 50 if work else 15) if metered else regular
         a['credits']-=hourly
         a['spent']+=regular
         a['bonus']-=extra
         if not a['credits'] and not a['ready']: a['ready']=now+3600
         receipt=dict(week=week,regular=hourly,weeklyDebit=regular,extra=extra)
+        if metered:
+            files = data.get("attachments")
+            count = len(files) if isinstance(files, list) else 0
+            receipt.update(work=work, promptChars=len(str(data.get("text","")).strip()) + 500 * count)
     remaining=None if cap is None else max(0,cap-a['spent'])/10
     view=dict(plan=plan,credits=a['credits'],bonus=a['bonus'],weekly=remaining,
               limit=None if cap is None else cap//10,reset=week+604800,ready=a['ready'],
