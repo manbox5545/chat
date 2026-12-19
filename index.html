@@ -1641,10 +1641,16 @@ body.work{--accent:#fff;--border:#292929;--muted:#aaa;--panel:#121212;--bg:black
 <div id="planError" role="alert"></div>
 <article>Model &nbsp; <select id="chooseModel" aria-label="AI model"></select></article>
 <article><b>Free · ₹0</b><br>100 weekly points · Standard chat</article>
-<article><b>Mpoxel AI Pro · ₹2,999/year</b><br>200 weekly points · WORK · g-little boy</article>
+<article><b>Mpoxel AI Pro · ₹2,999/year</b><br>200 weekly points · WORK · g-little boy
+<div id="proCheckout" hidden style="margin-top:12px">
+<small>Use your Mpoxel account email at checkout. Save your payment ID for verification. Pro access is not instant.</small>
+<form id="proPayment" style="margin-top:10px">
+<script src="https://checkout.razorpay.com/v1/payment-button.js" data-payment_button_id="pl_UDv19iUU0veMWU" async onerror="this.parentElement.textContent='Razorpay could not load. Refresh to try again.'"></script>
+</form>
+</div></article>
 <article><b>Mpoxel AI Max · ₹7,999/year</b><br>Unlimited weekly usage · WORK · All configured models</article>
 <article id="topOffer"></article>
-<small>Checkout unavailable. Each chat costs 1 credit. Image prompts cost 1 and rendering costs 4. Every 10 regular credits used costs 1 weekly point. Empty tanks refill after an hour. Balances reset Monday at midnight IST.</small>
+<small>Each chat costs 1 credit. Image prompts cost 1 and rendering costs 4. Every 10 regular credits used costs 1 weekly point. Empty tanks refill after an hour. Balances reset Monday at midnight IST.</small>
 <article><button id="logout">Sign out</button></article></dialog>
 <div id="intro">
 
@@ -2874,6 +2880,10 @@ async function startMpoxel() {
 
 let signedUser=null,account=null,signOutUser,refreshSeq=0;
 const gate=$('access'), plans=$('plans');
+// Release the modal focus trap before Razorpay opens its checkout overlay.
+$('proPayment').addEventListener('click',e=>{
+  if(e.target.closest('button,input[type="submit"],[role="button"],.PaymentButton')) plans.close();
+},true);
 gate.oncancel=e=>e.preventDefault();
 $('dismiss').onclick=()=>plans.close();
 $('balance').onclick=()=>{plans.showModal();refreshAccount().catch(reportPlan)};
@@ -2881,6 +2891,7 @@ $('logout').onclick=$('switchUser').onclick=async()=>{await signOutUser();locati
 function reportPlan(e){$('planError').textContent=e.message}
 function drawBalance(){
   const a=account;if(!a)return;
+  $('proCheckout').hidden=a.plan!=='free';
   const name=a.plan.toUpperCase();
   $('balance').textContent=name+'  ·  '+a.credits+' credits  ·  '+(a.weekly??'∞')+' wk';
   $('who').textContent=signedUser.email;
