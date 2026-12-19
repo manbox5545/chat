@@ -17,8 +17,10 @@ services:
         value: gemini-3.5-flash-lite
       - key: CLOUDFLARE_IMAGE_MODEL
         value: '@cf/black-forest-labs/flux-1-schnell'
-      - key: MPOXEL_ALLOWED_ORIGINS
-        value: 'https://mpoxel.in,https://www.mpoxel.in'
+      - key: MPOXEL_OWNER_EMAIL
+        sync: false
+      - key: FIREBASE_ADMIN_JSON
+        sync: false
       - key: MPOXEL_ALLOWED_ORIGINS
         value: 'https://mpoxel.in,https://www.mpoxel.in,https://chat.mpoxel.in'
       - key: MAX_CONCURRENT_REQUESTS

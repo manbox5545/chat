@@ -1594,12 +1594,58 @@ body.work{--accent:#fff;--border:#292929;--muted:#aaa;--panel:#121212;--bg:black
 @keyframes revealMode{from{clip-path:circle(0 at var(--origin))}to{clip-path:circle(150vmax at var(--origin))}}
 }
 </style>
-</head>
+<style>#workspace{display:none}
+.work .model-label{display:none}
+.work #workspace{display:block;max-width:38vw;color:white;background:#181818;border:1px solid #353535;border-radius:10px;padding:8px;font:600 14px system-ui}
+#mpoxel-chat .chat-message:has(.workCard){width:min(100%,680px)}
+.workCard{width:100%;box-sizing:border-box}
+.workCard textarea{width:100%;height:210px;resize:vertical;background:#080909;color:#cdf5e7;font:14px/1.6 Consolas,monospace;padding:12px;border:1px solid #333;border-radius:10px;white-space:pre;overflow:auto}
+.workCard iframe{width:100%;height:260px;border:0;border-radius:10px;margin-top:12px;background:white}
+.workCard small,.workActions span{color:#bbb;font-size:12px}
+.workActions,.stepPath{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.workActions button:first-child,.stepPath button[aria-pressed=true]{background:#a2efda;color:#10231d}
+.workActions button:disabled{opacity:.4}
+.stepPath{gap:22px;align-items:stretch}
+.stepPath button{position:relative;flex:1 1 96px;text-align:center;margin:0;overflow-wrap:anywhere}
+.stepPath button+button:before{content:'→';position:absolute;left:-19px;top:calc(50% - 10px);color:#aaa}
+.stepDetail{background:#212121;border-radius:12px;padding:15px;margin:16px 0;line-height:1.65}
+@media(max-width:650px){.stepPath{flex-direction:column;gap:17px}.stepPath button{flex:auto}.stepPath button+button:before{content:'↓';left:48%;top:-19px}.workCard{padding:12px}.workActions button{padding:8px}}
+</style></head>
 
 <body>
 
 <!-- THREE.JS INTRO -->
 
+<style>
+#access,#plans{width:min(92vw,520px);max-height:90dvh;margin:auto;padding:24px;color:#f8f8fa;background:#111215;border:1px solid #35353a;border-radius:22px;overflow:auto;font:15px/1.55 system-ui}
+#access::backdrop,#plans::backdrop{background:#050508ee;backdrop-filter:blur(14px)}
+#access h2,#plans h2{margin:8px 0;font-size:25px}
+#access button,#plans button,#balance,#chooseModel{font:600 13px system-ui;border-radius:10px;border:1px solid #ffffff26;padding:11px;background:#22232b;color:white;cursor:pointer}
+#access #login,#plans #refill{background:#befbe4;color:#111;margin:14px 0}
+#balance{width:100%;margin-top:10px;background:#ffffff09;text-align:left}
+#plans article{padding:14px 0;border-top:1px solid #333;margin-top:12px}
+#plans small,#access p,#timeNote{color:#b3b5bf}
+#plans progress{display:block;width:100%;accent-color:#91edce;margin:6px 0 12px}
+#plans #dismiss{float:right}
+#planError,#authError{color:#ffb29e;overflow-wrap:anywhere}
+#plans button:disabled{opacity:.55;cursor:default}
+#chooseModel{max-width:100%}
+</style>
+<dialog id="access"><small>MPOXEL / AI</small><h2>Your workspace</h2><p>Sign in to sync your credits. Conversations stay in this browser.</p>
+<button id="login" disabled>Continue with Google</button>
+<button id="switchUser" hidden>Sign out</button><div id="authError" role="alert">Connecting…</div></dialog>
+<dialog id="plans"><button id="dismiss">Close</button><small id="who"></small><h2 id="tier"></h2>
+<div id="tank"></div><progress id="fuel" max="100"></progress>
+<div id="weekLabel"></div><progress id="weekly"></progress>
+<div id="timeNote"></div><button id="refill" hidden>Refill now · −10 weekly points</button>
+<div id="planError" role="alert"></div>
+<article>Model &nbsp; <select id="chooseModel" aria-label="AI model"></select></article>
+<article><b>Free · ₹0</b><br>100 weekly points · Standard chat</article>
+<article><b>Mpoxel AI Pro · ₹2,999/year</b><br>200 weekly points · WORK · g-little boy</article>
+<article><b>Mpoxel AI Max · ₹7,999/year</b><br>Unlimited weekly usage · WORK · All configured models</article>
+<article id="topOffer"></article>
+<small>Checkout unavailable. Each chat costs 1 credit. Image prompts cost 1 and rendering costs 4. Every 10 regular credits used costs 1 weekly point. Empty tanks refill after an hour. Balances reset Monday at midnight IST.</small>
+<article><button id="logout">Sign out</button></article></dialog>
 <div id="intro">
 
   <canvas id="intro-canvas"></canvas>
@@ -1659,6 +1705,7 @@ body.work{--accent:#fff;--border:#292929;--muted:#aaa;--panel:#121212;--bg:black
     </button>
 
     <button class="new-chat" id="modeSwitch">[ WORK ]</button>
+    <button id="balance">Account</button>
     <div class="section-title">
 
       Recent conversations
@@ -1707,7 +1754,7 @@ body.work{--accent:#fff;--border:#292929;--muted:#aaa;--panel:#121212;--bg:black
 
         </button>
 
-        <span class="model-label">✦ Mpoxel AI · Gemini AI</span>
+        <select id="workspace" aria-label="Work mode"><option value="general">General</option><option value="coding">Coding</option><option value="learning">Learning</option></select><span class="model-label">✦ Mpoxel AI · Gemini AI</span>
 
       </div>
 
@@ -1859,7 +1906,7 @@ function recoverMpoxelStartup(reason) {
   const intro = document.getElementById('intro');
   if (intro) intro.classList.add('hidden');
   try {
-    if (typeof initializeLocal === 'function') initializeLocal();
+    if (typeof initializeLocal === 'function' && STORAGE_KEY) initializeLocal();
   } catch (error) {
     console.error('Mpoxel workspace initialization failed:', error);
     const status = document.getElementById('intro-status');
@@ -1874,7 +1921,7 @@ window.addEventListener('unhandledrejection', event => {
 });
 setTimeout(() => {
   const intro = document.getElementById('intro');
-  if (intro && !intro.classList.contains('hidden')) recoverMpoxelStartup('Startup took too long');
+  if (!STORAGE_KEY && !gate.open) gate.showModal();
 }, 8000);
 
 const API_BASE_URL = 'https://chat-62cg.onrender.com';
@@ -1883,11 +1930,11 @@ const MODEL_NAME = 'Gemini AI';
 const MAX_FILE_BYTES = 8 * 1024 * 1024;
 const MAX_TOTAL_BYTES = 15 * 1024 * 1024;
 const MAX_FILES = 4;
-const STORAGE_KEY = 'mpoxel_local_chats_v1';
+let STORAGE_KEY,activeKey;
 
 let conversations = [];
 let messages = [];
-let activeConversationId = mpoxelStorage.getItem('mpoxel_active_chat') || null;
+let activeConversationId=null;
 let selectedFiles = [];
 let pendingUserMessage = null;
 let streamingReply = null;
@@ -1982,7 +2029,7 @@ async function inferContentType(file) {
 function persistState() {
   try {
     mpoxelStorage.setItem(STORAGE_KEY, JSON.stringify({ conversations, messagesByChat }));
-    mpoxelStorage.setItem('mpoxel_active_chat', activeConversationId || '');
+    mpoxelStorage.setItem(activeKey, activeConversationId || '');
   } catch (error) {
     console.warn('Could not save chat history:', error);
     showToast('Browser storage is full. Delete older chats or use smaller attachments.');
@@ -2025,6 +2072,7 @@ function setMode(active){
 }
 setMode(workMode);
 $('modeSwitch').onclick=e=>{
+  if(!account || account.plan==='free'){plans.showModal();return}
   document.documentElement.style.setProperty('--origin',e.clientX+'px '+e.clientY+'px');
   const update=()=>{
     setMode(!workMode);
@@ -2038,15 +2086,97 @@ function addNode(parent,tag,label=''){
   const el=document.createElement(tag);
   el.textContent=label; parent.append(el); return el;
 }
+const workspace=$('workspace');
+workspace.value=['coding','learning'].includes(mpoxelStorage.getItem('work.tool'))?mpoxelStorage.getItem('work.tool'):'general';
+workspace.onchange=()=>{
+  mpoxelStorage.setItem('work.tool',workspace.value);
+  if(!messages.length && !streamingReply) renderMessages();
+};
+const samples={
+  coding:{type:'editor',title:'Build a counter',lang:'html',source:'<style>body{display:grid;place-items:center;background:#111}button{padding:18px 36px;background:#9ff2d2;border:0;border-radius:30px;font:600 20px system-ui}</style>\n<button id="count">0 clicks</button>\n<script>\nlet n=0;\ndocument.querySelector("#count").onclick=e=>{\n  n+=1;\n  e.target.textContent=n+" clicks";\n};\n<\/script>'},
+  learning:{type:'diagram',title:'How a browser loads a page',steps:[
+    ['Find the server','DNS looks up the IP address for the domain you entered.'],
+    ['Connect securely','For HTTPS, the browser checks the server certificate and establishes an encrypted connection.'],
+    ['Request the page','The browser sends an HTTP request. The server responds with content such as HTML.'],
+    ['Draw the page','The browser parses the HTML, loads resources, calculates layout and paints pixels.']]},
+  general:{type:'slider',title:'Distance at 60 km/h',max:10,rate:60,input:'hours',output:'km'}
+};
 function workWelcome(welcome,heading,paragraph){
-  heading.textContent='What are we working on?';
-  paragraph.textContent='Explore an idea, compare data or test your knowledge.';
+  const mode=workspace.value;
+  const [title,description,action,prompt]={
+    coding:['Code playground','Edit a working example or describe what you want to build.','Try a counter','Build a responsive pricing card with a monthly / yearly switch in HTML.'],
+    learning:['Learn visually','Explore a process one step at a time or change values to see what happens.','Explore a diagram','Explain the water cycle with a diagram I can step through.'],
+    general:['What are we working on?','Compare data, simulate a change or explore an idea.','Try a slider','Chart these monthly visits: April 420, May 680, June 930.']
+  }[mode];
+  heading.textContent=title;paragraph.textContent=description;
   const choices=addNode(welcome,'div'); choices.className='workPrompts';
-  for(const [title,prompt] of [
-    ['Compare data','Chart these example monthly visits: April 420, May 680, June 930.'],
-    ['Try a slider','Show how distance changes with time at 60 km/h using an interactive slider.'],
-    ['Quick quiz','Quiz me on JavaScript arrays with one interactive question.']
-  ]) addNode(choices,'button',title).onclick=()=>{ $('messageInput').value=prompt; $('messageInput').focus(); };
+  addNode(choices,'button',action).onclick=()=>{
+    const list=$('messagesList');list.replaceChildren();
+    list.append(createMessageElement({role:'assistant',text:'**Local example**',visual:{...samples[mode]}}));
+    const back=addNode(list,'div');back.className='workPrompts';
+    addNode(back,'button','Back to workspace').onclick=renderMessages;
+  };
+  addNode(choices,'button','Example prompt').onclick=()=>{
+    $('messageInput').value=prompt;$('messageInput').dispatchEvent(new Event('input'));$('messageInput').focus();
+  };
+}
+function diagram(card,v){
+  const path=addNode(card,'div');path.className='stepPath';
+  const detail=addNode(card,'div');detail.className='stepDetail';detail.setAttribute('aria-live','polite');
+  const actions=addNode(card,'div');actions.className='workActions';
+  const prev=addNode(actions,'button','← Back'),count=addNode(actions,'span'),next=addNode(actions,'button','Next →');
+  let current=0;
+  const nodes=v.steps.map(([name],i)=>{
+    const b=addNode(path,'button',name);b.onclick=()=>select(i);return b;
+  });
+  function select(i){
+    current=i;
+    nodes.forEach((b,j)=>b.setAttribute('aria-pressed',String(j===i)));
+    detail.replaceChildren();addNode(detail,'strong',v.steps[i][0]);addNode(detail,'div',v.steps[i][1]);
+    count.textContent=(i+1)+' / '+nodes.length;
+    prev.disabled=i===0;next.disabled=i===nodes.length-1;
+  }
+  prev.onclick=()=>select(current-1);next.onclick=()=>select(current+1);select(0);
+}
+function playground(card,v){
+  const input=addNode(card,'textarea');input.value=v.draft??v.source;input.spellcheck=false;
+  input.setAttribute('aria-label',v.lang+' code editor');
+  input.oninput=()=>{v.draft=input.value};
+  const actions=addNode(card,'div');actions.className='workActions';
+  const run=addNode(actions,'button','Run ▶'),copy=addNode(actions,'button','Copy'),reset=addNode(actions,'button','Reset');
+  const status=addNode(card,'small','Review code before running. Use local examples without private data.');
+  const preview=addNode(card,'div');
+  copy.onclick=async()=>{
+    try{await navigator.clipboard.writeText(input.value);status.textContent='Copied.'}
+    catch{input.select();status.textContent='Use your device’s copy command.'}
+  };
+  reset.onclick=()=>{input.value=v.source;delete v.draft;preview.replaceChildren();status.textContent='Original code restored.'};
+  run.onclick=()=>{
+    preview.replaceChildren();
+    const frame=document.createElement('iframe');
+    frame.setAttribute('sandbox','allow-scripts');frame.referrerPolicy='no-referrer';frame.title='Code preview';
+    const isJS=v.lang!=='html';
+    const boot='window.onerror=(msg)=>{const el=document.createElement("pre");el.textContent=msg;document.body.append(el)};'+
+      'console.log=(...args)=>{const el=document.createElement("pre");el.textContent=args.map(x=>typeof x==="object"?JSON.stringify(x):String(x)).join(" ");document.body.append(el)};';
+    frame.srcdoc='<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; img-src data:; base-uri \'none\'; form-action \'none\'"><style>body{font:15px system-ui;background:white;color:black}pre{white-space:pre-wrap}</style><body><script>'+boot+'<\/script>'+
+      (isJS?'<script>'+input.value.replace(/<\/script/gi,'<\\/script')+'<\/script>':input.value);
+    preview.append(frame);status.textContent='Preview · Run again to update';
+  };
+}
+function prepareReply(reply,mode,requestedQuiz){
+  readVisual(reply);
+  if(reply.visual?.type==='quiz' && !requestedQuiz) delete reply.visual;
+  if(mode==='coding'){
+    const match=reply.text.match(/^\x60{3}(html|javascript|js)\s*\n([\s\S]*?)^\x60{3}\s*$/im);
+    if(match){
+      reply.visual={type:'editor',lang:match[1].toLowerCase(),source:match[2],title:'Code playground'};
+      reply.text=reply.text.replace(match[0],'').trim() || 'Edit the example below and press Run.';
+    }
+  }
+  if(mode==='learning' && !reply.visual){
+    const steps=reply.text.split('\n').map(line=>line.match(/^\s*(?:\d+[.)]|[-*])\s+(.+)/)?.[1]).filter(Boolean);
+    if(steps.length>=2 && steps.length<=8) reply.visual={type:'diagram',title:'Explore the explanation',steps:steps.map((s,i)=>['Part '+(i+1),s.replaceAll('**','')])};
+  }
 }
 function readVisual(reply){
   const marker=/^\x60{3}work\s*\n/m.exec(reply.text);
@@ -2055,6 +2185,7 @@ function readVisual(reply){
   try {
     const v=JSON.parse(raw);
     if(typeof v.title==='string' && (
+      (v.type==='diagram' && Array.isArray(v.steps) && v.steps.length>=2 && v.steps.length<=8 && v.steps.every(pair=>Array.isArray(pair)&&pair.length===2&&pair.every(x=>typeof x==='string'))) ||
       (v.type==='chart' && Array.isArray(v.items) && v.items.length && v.items.every(i=>Array.isArray(i)&&typeof i[0]==='string'&&Number.isFinite(i[1])&&i[1]>=0)) ||
       (v.type==='slider' && [v.max,v.rate].every(Number.isFinite) && v.max>0 && Number.isFinite(v.max*v.rate)) ||
       (v.type==='quiz' && Array.isArray(v.options) && v.options.length>=2 && v.options.length<=6 && v.options.every(x=>typeof x==='string') && Number.isInteger(v.answer) && v.options[v.answer]) ||
@@ -2067,6 +2198,8 @@ function drawVisual(parent,message){
   const v=message.visual;
   const card=addNode(parent,'section'); card.className='workCard';
   addNode(card,'strong',v.title);
+  if(v.type==='diagram') return diagram(card,v);
+  if(v.type==='editor') return playground(card,v);
   if(v.type==='chart'){
     const items=v.items.slice(0,12);
     const max=Math.max(1,...items.map(i=>i[1]));
@@ -2084,9 +2217,11 @@ function drawVisual(parent,message){
     paint();
   } else if(v.type==='slider'){
     const output=addNode(card,'output');
+    const meter=addNode(card,'progress');meter.max=100;meter.setAttribute('aria-label',v.output);
     const input=addNode(card,'input');input.type='range';input.max=100;input.value=50;
     input.setAttribute('aria-label',v.input);
     input.oninput=()=>{
+      meter.value=Number(input.value);
       const x=Number(input.value)/100*v.max;
       output.textContent=x.toLocaleString()+' '+v.input+' → '+(x*v.rate).toLocaleString()+' '+v.output;
       input.setAttribute('aria-valuetext',output.textContent);
@@ -2152,7 +2287,7 @@ function createConversation() {
 }
 function setActiveConversation(id) {
   activeConversationId = id;
-  mpoxelStorage.setItem('mpoxel_active_chat', id);
+  mpoxelStorage.setItem(activeKey, id);
   messages = Array.isArray(messagesByChat[id]) ? messagesByChat[id] : [];
   pendingUserMessage = null; streamingReply = null;
   renderHistory(); renderMessages();
@@ -2350,15 +2485,17 @@ function fileToBase64(file) {
 }
 async function streamGeminiResponse({ text, attachments }) {
   const useVisuals=workMode;
-  const response = await fetch(API_URL, {
+  const tool=workspace.value;
+  const requestedQuiz=/\b(quiz|mcqs?|test me|ask me|practice questions)\b|प्रश्नोत्तरी/i.test(text);
+  const response = await aiFetch(API_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'Accept': 'text/event-stream' },
     cache: 'no-store',
     body: JSON.stringify({
-      text, work: workMode,
+      text, work: useVisuals, tool, requestedQuiz,
       history: messages.slice(0, -1).slice(-12).map(item => ({
         role: item.role === 'assistant' ? 'model' : item.role,
-        text: item.text || ''
+        text: (item.text || '') + (item.visual?.type==='editor'?'\n'+(item.visual.draft??item.visual.source):item.visual?.type==='diagram'?'\n'+JSON.stringify(item.visual.steps):'')
       })),
       attachments
     })
@@ -2434,7 +2571,7 @@ async function streamGeminiResponse({ text, attachments }) {
   }
 
   const finalReply = { ...streamingReply, streaming: false };
-  if(useVisuals) readVisual(finalReply);
+  if(useVisuals) prepareReply(finalReply,tool,requestedQuiz);
   streamingReply = null;
   messages.push(finalReply);
   messagesByChat[activeConversationId] = messages;
@@ -2477,7 +2614,7 @@ async function downloadGeneratedImage(url) {
   } catch (error) { showToast(error.message || 'Could not download image.'); }
 }
 async function generateImage(prompt) {
-  const response = await fetch(`${API_BASE_URL}/api/generate-image`, {
+  const response = await aiFetch(`${API_BASE_URL}/api/generate-image`, {
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({prompt})
@@ -2531,7 +2668,7 @@ async function sendImageGenerationRequest(prompt) {
   const job={id:crypto.randomUUID(),role:'assistant',text:'',imageJob:'working',createdAt:Date.now()};
   messages.push(job); renderMessages(); setStatus('Creating image…');
   try {
-    const promptResponse=await fetch(`${API_BASE_URL}/api/image-prompt`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt,history:imageContext})});
+    const promptResponse=await aiFetch(`${API_BASE_URL}/api/image-prompt`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt,history:imageContext})});
     const promptData=await promptResponse.json().catch(()=>({}));
     if(!promptResponse.ok) throw new Error(promptData.error || 'Gemini could not prepare the image prompt.');
     const imageUrl=await generateImage(promptData.prompt || prompt);
@@ -2549,7 +2686,7 @@ async function sendImageGenerationRequest(prompt) {
 
 async function sendMessage(event) {
   event?.preventDefault();
-  if (isSending || !activeConversationId) return;
+  if (isSending || !activeConversationId || !account) return;
   const text = $('messageInput').value.trim();
   if (!text && !selectedFiles.length) return;
   isSending = true; $('sendButton').disabled = true; $('messageInput').disabled = true;
@@ -2580,7 +2717,8 @@ async function sendMessage(event) {
     if (conversation) conversation.updatedAt = Date.now();
     persistState(); renderHistory(); renderMessages();
     $('messageInput').value = ''; $('messageInput').style.height = '42px';
-    if (isImageGenerationRequest(sentText) && !attachments.length) {
+    const wantsExample=workMode && (workspace.value==='coding' || (workspace.value==='learning' && /diagram|interactive|explain|visualize|visualise|steps|simulation|chart/i.test(sentText)));
+    if (!wantsExample && isImageGenerationRequest(sentText) && !attachments.length) {
       await sendImageGenerationRequest(sentText);
     } else {
       setStatus('Gemini is thinking…');
@@ -2734,7 +2872,94 @@ async function startMpoxel() {
   }
 }
 
-startMpoxel();
+let signedUser=null,account=null,signOutUser,refreshSeq=0;
+const gate=$('access'), plans=$('plans');
+gate.oncancel=e=>e.preventDefault();
+$('dismiss').onclick=()=>plans.close();
+$('balance').onclick=()=>{plans.showModal();refreshAccount().catch(reportPlan)};
+$('logout').onclick=$('switchUser').onclick=async()=>{await signOutUser();location.reload()};
+function reportPlan(e){$('planError').textContent=e.message}
+function drawBalance(){
+  const a=account;if(!a)return;
+  const name=a.plan.toUpperCase();
+  $('balance').textContent=name+'  ·  '+a.credits+' credits  ·  '+(a.weekly??'∞')+' wk';
+  $('who').textContent=signedUser.email;
+  $('tier').textContent='Mpoxel AI '+name+(a.admin?' · Admin':'');
+  $('tank').textContent=a.credits+' / 100 credits  ·  '+a.bonus+' extra';
+  $('fuel').value=a.credits;
+  $('weekLabel').textContent=a.limit===null?'Unlimited weekly usage':a.weekly+' / '+a.limit+' weekly points';
+  $('weekly').hidden=a.limit===null;$('weekly').style.display=a.limit===null?'none':'block';
+  $('weekly').max=a.limit||1;$('weekly').value=a.weekly||0;
+  const time=t=>new Date(t*1000).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'medium',timeStyle:'short'})+' IST';
+  $('timeNote').textContent=(a.ready?'Refill '+time(a.ready)+' · ':'')+'Reset '+time(a.reset)+(a.expiresAt?' · Plan ends '+time(a.expiresAt):'');
+  $('refill').hidden=!(a.ready && a.weekly>10);
+  $('topOffer').textContent=(a.weekly===0?'Weekly limit reached. ':'')+'50 extra credits · ₹'+(name==='MAX'?20:49)+' · expire at weekly reset';
+  const select=$('chooseModel'),prev=select.value;
+  select.replaceChildren(...a.models.map(x=>new Option(x==='standard'?'Standard':x,x)));
+  if(a.models.includes(prev))select.value=prev;
+  if(a.plan==='free' && workMode){setMode(false);if(!messages.length)renderMessages()}
+  $('modeSwitch').textContent=a.plan==='free'?'[ WORK ] · PRO':workMode?'[ CHAT ]':'[ WORK ]';
+}
+async function authorized(url,opts){
+  if(!signedUser || signedUser.uid!==authInstance.currentUser?.uid)throw Error('Please sign in again.');
+  const token=await signedUser.getIdToken();
+  return fetch(url,{...opts,headers:{...opts.headers,Authorization:'Bearer '+token}});
+}
+async function refreshAccount(action='account'){
+  const seq=++refreshSeq;
+  const res=await authorized(API_BASE_URL+'/api/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+  const info=await res.json();
+  if(!res.ok)throw Error(info.error||'Account unavailable');
+  if(seq!==refreshSeq)return;
+  account=info;drawBalance();$('planError').textContent='';
+}
+$('refill').onclick=async()=>{
+  $('refill').disabled=true;
+  try{await refreshAccount('refill')}catch(e){reportPlan(e)}finally{$('refill').disabled=false}
+};
+async function aiFetch(url,opts){
+  const body=JSON.parse(opts.body);body.model=$('chooseModel').value||'standard';
+  const res=await authorized(url,{...opts,body:JSON.stringify(body)});
+  if(res.status===403 && !plans.open)plans.showModal();
+  if(res.status===401)await signOutUser();
+  refreshAccount().catch(reportPlan);
+  return res;
+}
+let authInstance;
+async function bootAccount(){
+  gate.showModal();
+  const base='https://www.gstatic.com/firebasejs/11.10.0/';
+  const [{initializeApp},sdk]=await Promise.all([import(base+'firebase-app.js'),import(base+'firebase-auth.js')]);
+  const app=initializeApp({apiKey:'AIzaSyDFJXIQrmA00QtAQxFPxo_PU7gfUPx89og',authDomain:'mpoxel-ai.firebaseapp.com',projectId:'mpoxel-ai',storageBucket:'mpoxel-ai.firebasestorage.app',messagingSenderId:'448638852581',appId:'1:448638852581:web:dc34381f26b0b4a157630c',measurementId:'G-CWSRGPVCP2'});
+  authInstance=sdk.getAuth(app);
+  signOutUser=()=>sdk.signOut(authInstance);
+  $('login').onclick=async()=>{
+    try{
+      if(signedUser){location.reload();return}
+      await sdk.signInWithPopup(authInstance,new sdk.GoogleAuthProvider());
+    }catch(err){$('authError').textContent=err.message}
+  };
+  sdk.onAuthStateChanged(authInstance,async user=>{
+    if(signedUser && user?.uid!==signedUser.uid){location.reload();return}
+    $('authError').textContent='';$('login').disabled=false;
+    if(!user)return;
+    signedUser=user;
+    $('switchUser').hidden=false;$('login').textContent='Retry connection';
+    $('authError').textContent='Loading account…';
+    try{
+      await refreshAccount();
+      STORAGE_KEY='mpoxel_chats:'+user.uid;activeKey='mpoxel_active:'+user.uid;
+      activeConversationId=mpoxelStorage.getItem(activeKey);
+      gate.close();startMpoxel().catch(recoverMpoxelStartup);
+      setInterval(()=>{
+        const now=Date.now()/1000;
+        if(!document.hidden && [account.ready,account.reset,account.expiresAt].some(t=>t && t<=now))refreshAccount().catch(reportPlan)
+      },15000);
+    }catch(err){$('authError').textContent=err.message}
+  });
+}
+bootAccount().catch(err=>{$('authError').textContent='Could not start Firebase. '+err.message});
+
 
 </script>
 

@@ -1,0 +1,119 @@
+"""Private Firestore account records. All balances use integer units."""
+import os, json, time, threading, re
+from datetime import datetime, timedelta, timezone
+IST = timezone(timedelta(hours=5, minutes=30))
+LIMIT = {'free':1000,'pro':2000,'max':None}  # tenths of a weekly point
+COST = {'chat':1, 'image-prompt':1, 'generate-image':4}
+_lock = threading.Lock()
+_db = None
+
+class Denied(Exception):
+    pass
+
+def models(plan):
+    result={'standard':os.getenv('MPOXEL_FREE_MODEL') or os.getenv('GEMINI_MODEL','gemini-3.5-flash-lite')}
+    if plan!='free':
+        result['g-little boy']='gemini-3.5-flash-lite'
+    if plan=='max':
+        for model in os.getenv('MPOXEL_FUTURE_MODELS','').split(','):
+            model=model.strip()
+            if re.fullmatch(r'gemini-[a-zA-Z0-9.-]+',model):
+                result[model]=model
+    return result
+
+def owner_candidate(claims):
+    owner=os.getenv('MPOXEL_OWNER_EMAIL','').strip().casefold()
+    return (bool(owner) and claims.get('email_verified') is True
+            and claims.get('firebase',{}).get('sign_in_provider')=='google.com'
+            and claims.get('email','').casefold()==owner)
+
+def update(record, action, data, now, *, admin=False):
+    day=datetime.fromtimestamp(now,IST)
+    monday=(day-timedelta(days=day.weekday())).replace(hour=0,minute=0,second=0,microsecond=0)
+    week=int(monday.timestamp())
+    plan=record.get('plan','free')
+    if plan not in LIMIT or record.get('expiresAt',0)<=now:
+        plan='free'
+    if admin:
+        plan='max'
+    cap=LIMIT[plan]
+    a={'credits':100,'spent':0,'week':week,'ready':0,'bonus':0,**record}
+    if a['week']!=week:
+        a.update(week=week,spent=0,credits=100,ready=0,bonus=0)
+    if a['ready'] and now>=a['ready']:
+        a.update(credits=100,ready=0)
+    allowed=models(plan)
+    label=data.get('model','standard')
+    receipt=None
+    if action=='refill':
+        if a['credits'] or not a['ready']:
+            raise Denied('Instant refill is available only when the tank is empty.')
+        if cap is None or cap-a['spent']<=100:
+            raise Denied('Instant refill needs more than 10 weekly points.')
+        a.update(credits=100,ready=0,spent=a['spent']+100)
+    elif action=='refund':
+        if data['week']==week:
+            a['spent']=max(0,a['spent']-data['regular'])
+            a['bonus']+=data['extra']
+            a['credits']=min(100,a['credits']+data['regular'])
+            if a['credits']: a['ready']=0
+    elif action in COST:
+        if data.get('work') and plan=='free':
+            raise Denied('WORK requires Pro or Max.')
+        if not isinstance(label,str) or label not in allowed:
+            raise Denied('Model unavailable on this plan.')
+        cost=COST[action]
+        regular=min(cost,a['credits'],max(0,cap-a['spent']) if cap is not None else cost)
+        extra=cost-regular
+        if extra>a['bonus']:
+            raise Denied('Insufficient credits or weekly points. Check your account.')
+        a['credits']-=regular
+        a['spent']+=regular
+        a['bonus']-=extra
+        if not a['credits'] and not a['ready']: a['ready']=now+3600
+        receipt=dict(week=week,regular=regular,extra=extra)
+    remaining=None if cap is None else max(0,cap-a['spent'])/10
+    view=dict(plan=plan,credits=a['credits'],bonus=a['bonus'],weekly=remaining,
+              limit=None if cap is None else cap//10,reset=week+604800,ready=a['ready'],
+              admin=admin,expiresAt=a.get('expiresAt',0) if plan!='free' and not admin else 0,models=list(allowed))
+    return a,view,receipt
+
+def identity(header):
+    global _db
+    if not header.startswith('Bearer '): raise Denied('Sign in first.')
+    import firebase_admin
+    from firebase_admin import auth, credentials, firestore
+    with _lock:
+        if _db is None:
+            if not firebase_admin._apps:
+                firebase_admin.initialize_app(credentials.Certificate(json.loads(os.environ['FIREBASE_ADMIN_JSON'])),
+                                              {'projectId':'mpoxel-ai'})
+            _db=firestore.client()
+    try:
+        claims=auth.verify_id_token(header[7:],check_revoked=True)
+    except (auth.InvalidIdTokenError,auth.UserDisabledError,auth.UserNotFoundError,ValueError):
+        raise Denied('Sign in again.') from None
+    if not claims.get('email_verified') or claims.get('firebase',{}).get('sign_in_provider')!='google.com':
+        raise Denied('Use a verified Google account.')
+    return claims['uid'],owner_candidate(claims)
+
+def transact(identity_info,action,data):
+    uid,candidate=identity_info
+    from firebase_admin import firestore
+    ref=_db.collection('mpoxelAccounts').document(uid)
+    @firestore.transactional
+    def commit(tx):
+        old=ref.get(transaction=tx).to_dict() or {}
+        admin=False
+        if candidate:
+            owner=_db.collection('mpoxelPrivate').document('owner')
+            binding=owner.get(transaction=tx)
+            if not binding.exists:
+                tx.create(owner,{'uid':uid})
+                admin=True
+            else:
+                admin=binding.to_dict().get('uid')==uid
+        new,view,receipt=update(old,action,data,int(time.time()),admin=admin)
+        if old!=new: tx.set(ref,new)
+        return view,receipt
+    return commit(_db.transaction())
