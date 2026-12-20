@@ -434,13 +434,83 @@ def open_openai_stream(payload):
     req = urllib.request.Request("https://api.openai.com/v1/responses",
         data=json.dumps(body).encode(), headers={"Content-Type":"application/json",
         "Authorization":"Bearer " + os.environ["OPENAI_API_KEY"].strip()})
-    try:
-        return urllib.request.urlopen(req, timeout=90)
-    except urllib.error.HTTPError as err:
-        err.close()
-        if err.code == 429:
-            raise RuntimeError("c-fat man reached its API limit. Try g-little boy.") from None
-        raise RuntimeError("c-fat man is unavailable. Try g-little boy.") from None
+    return openai_events(req)
+
+
+class ProviderFailure(RuntimeError):
+    pass
+
+
+def openai_failure(event, status=0):
+    response = event.get("response") or {}
+    error = response.get("error") or event.get("error") or event
+    if not isinstance(error, dict):
+        error = {}
+    reason = (response.get("incomplete_details") or {}).get("reason")
+    code = str(reason or error.get("code") or error.get("type") or "")
+    detail = str(error.get("message", "")).lower()
+    if code in ("insufficient_quota", "billing_hard_limit_reached", "billing_not_active") or "current quota" in detail or "billing" in detail:
+        category, message = "quota", "OpenAI API quota exhausted. The site owner should check API billing and limits."
+    elif status == 401 or code == "invalid_api_key":
+        category, message = "authentication", "OpenAI rejected the API credentials."
+    elif status in (403,404) or code in ("model_not_found","permission_denied","insufficient_permissions"):
+        category, message = "access", "OpenAI denied access to this model. Check the API project permissions."
+    elif status == 429 or code in ("rate_limit_exceeded","rate_limit_error"):
+        category, message = "rate_limit", "OpenAI is rate-limiting requests. Wait a minute before retrying."
+    elif code == "context_length_exceeded":
+        category, message = "context", "This conversation exceeds the context limit. Start a new chat."
+    elif code == "max_output_tokens":
+        category, message = "output_limit", "The reply reached the output limit. Ask for one section at a time."
+    elif code in ("content_filter","content_policy_violation"):
+        category, message = "filtered", "The provider stopped this response. Please rephrase your request."
+    elif status in (500,502,503,504) or code in ("server_error","internal_server_error","overloaded","interrupted"):
+        category, message = "temporary", "OpenAI is temporarily unavailable. Try again shortly."
+    else:
+        category, message = "request", "OpenAI could not complete the request. Try g-little boy."
+    # Never log response bodies, prompts, headers or API keys.
+    import re
+    safe = code if re.fullmatch(r'[a-z_]{2,48}',code) else 'unknown'
+    print('Mpoxel OpenAI failure',category,status,safe,flush=True)
+    failure = ProviderFailure("c-fat man · " + message)
+    failure.temporary = category == "temporary"
+    return failure
+
+
+def openai_events(req):
+    sent = False
+    for attempt in range(2):
+        try:
+            with urllib.request.urlopen(req, timeout=90) as stream:
+                for raw in stream:
+                    if not raw.startswith(b"data:"):
+                        continue
+                    data = raw[5:].strip()
+                    if not data or data == b"[DONE]":
+                        continue
+                    event = json.loads(data)
+                    kind = event.get("type")
+                    if kind in ("error","response.failed","response.incomplete"):
+                        raise openai_failure(event)
+                    if kind in ("response.output_text.delta","response.refusal.delta") and event.get("delta"):
+                        sent = True
+                    yield raw
+                    if kind == "response.completed":
+                        return
+                raise openai_failure({"code":"interrupted"})
+        except urllib.error.HTTPError as err:
+            with err:
+                try:
+                    body = json.loads(err.read(65536))
+                except ValueError:
+                    body = {}
+            failure = openai_failure(body if isinstance(body,dict) else {},err.code)
+        except ProviderFailure as exc:
+            failure = exc
+        except (OSError,ValueError):
+            failure = openai_failure({"code":"interrupted"})
+        if sent or attempt or not failure.temporary:
+            raise failure
+        time.sleep(0.5)
 
 
 def openai_chunks(event):
@@ -448,8 +518,6 @@ def openai_chunks(event):
     if kind in ("response.output_text.delta", "response.refusal.delta"):
         if event.get("delta"):
             yield event["delta"]
-    elif kind in ("error", "response.failed", "response.incomplete"):
-        raise RuntimeError("c-fat man could not finish this response. Try a shorter prompt.")
 
 
 def _wsgi_stream_chat(upstream, use_openai):

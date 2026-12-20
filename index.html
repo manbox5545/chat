@@ -1703,7 +1703,7 @@ body.work{--accent:#fff;--border:#292929;--muted:#aaa;--panel:#121212;--bg:black
 
         <div class="brand-name">Mpoxel AI</div>
 
-        <div class="brand-sub">Gemini-powered workspace</div>
+        <div class="brand-sub">AI workspace</div>
 
       </div>
 
@@ -1735,7 +1735,7 @@ body.work{--accent:#fff;--border:#292929;--muted:#aaa;--panel:#121212;--bg:black
 
       <div class="sidebar-info">
 
-        ✦ Powered by Gemini AI
+        ✦ Mpoxel AI
 
       </div>
 
@@ -1870,7 +1870,7 @@ body.work{--accent:#fff;--border:#292929;--muted:#aaa;--panel:#121212;--bg:black
               <span aria-hidden="true">➤</span>
             </button>
           </form>
-          <div class="mpoxel-composer-note">Gemini AI · Chats saved in this browser</div>
+          <div class="mpoxel-composer-note">Chats saved in this browser</div>
         </div>
       </div>
       <div class="mpoxel-toast" id="mpoxelToast" role="status" aria-live="polite"></div>
@@ -2587,7 +2587,7 @@ async function streamGeminiResponse({ text, attachments }) {
     try { await reader.cancel(); } catch (_) {}
     throw error;
   } finally {
-    if(account?.plan==='free')refreshAccount().catch(reportPlan);
+    refreshAccount().catch(reportPlan);
   }
 
   const finalReply = { ...streamingReply, streaming: false };
@@ -2748,8 +2748,8 @@ async function sendMessage(event) {
     selectedFiles = []; renderSelectedFiles(); setStatus('Ready');
   } catch (error) {
     console.error('Mpoxel send failed:', error);
-    streamingReply = null; setStatus('Connection issue', false);
-    showToast(error.message || 'Could not reach Gemini. Check your Worker URL and API key.', 8000);
+    streamingReply = null; setStatus(error.message?.startsWith('c-fat man')?'Model error':'Request failed', false);
+    showToast(error.message || 'Could not complete this request. Please retry.', 8000);
     renderMessages();
   } finally {
     isSending = false; $('sendButton').disabled = false; $('messageInput').disabled = false;
@@ -2779,7 +2779,7 @@ function initializeLocal() {
   renderHistory(); setStatus('Ready');
   $('modelLabel') && ($('modelLabel').textContent = `✦ Mpoxel AI · ${MODEL_NAME}`);
   const note = document.querySelector('.mpoxel-composer-note');
-  if (note) note.textContent = 'Gemini AI · Chats saved in this browser';
+  if (note) note.textContent = 'Chats saved in this browser';
 }
 
 /* Preserve the original Mpoxel startup intro, but initialize browser storage using the browser storage + Gemini stack. */
@@ -3021,7 +3021,7 @@ async function aiFetch(url,opts){
   const res=await authorized(url,{...opts,body:JSON.stringify(body)});
   if(res.status===403 && !plans.open)plans.showModal();
   if(res.status===401)await signOutUser();
-  if(url!==API_URL || !res.ok || account?.plan!=='free')refreshAccount().catch(reportPlan);
+  if(url!==API_URL || !res.ok)refreshAccount().catch(reportPlan);
   return res;
 }
 let authInstance;
