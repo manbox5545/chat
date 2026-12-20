@@ -15,6 +15,8 @@ def models(plan):
     if plan!='free':
         result['g-little boy']='gemini-3.5-flash-lite'
     if plan=='max':
+        if os.getenv('OPENAI_API_KEY','').strip():
+            result['c-fat man']='openai'
         for model in os.getenv('MPOXEL_FUTURE_MODELS','').split(','):
             model=model.strip()
             if re.fullmatch(r'gemini-[a-zA-Z0-9.-]+',model):

@@ -398,7 +398,63 @@ def _wsgi_read_json(environ):
     return value
 
 
-def _wsgi_stream_gemini(upstream):
+def open_openai_stream(payload):
+    messages = []
+    for message in payload["contents"]:
+        if message["role"] == "model":
+            messages.append(dict(role="assistant", content=message["parts"][0]["text"]))
+            continue
+        content = []
+        for part in message["parts"]:
+            if "text" in part:
+                if part["text"]:
+                    content.append(dict(type="input_text", text=part["text"]))
+                continue
+            blob = part["inline_data"]
+            mime = blob["mime_type"]
+            url = "data:" + mime + ";base64," + blob["data"]
+            if mime in ("image/jpeg", "image/png", "image/webp", "image/gif"):
+                content.append(dict(type="input_image", image_url=url))
+            elif mime == "application/pdf":
+                content.append(dict(type="input_file", filename="document.pdf", file_data=url))
+            elif mime.startswith("text/") or mime == "application/json":
+                import base64
+                try:
+                    text = base64.b64decode(blob["data"], validate=True).decode("utf-8")
+                except ValueError:
+                    raise ValueError("Please upload a UTF-8 text file.") from None
+                content.append(dict(type="input_text", text=text[:MAX_MESSAGE_LENGTH]))
+            else:
+                raise ValueError("Use g-little boy for this file type. c-fat man accepts images, PDFs and text.")
+        messages.append(dict(role="user", content=content))
+    body = dict(model=os.getenv("OPENAI_MODEL","").strip() or "gpt-4.1-mini",
+                instructions=payload["system_instruction"]["parts"][0]["text"],
+                input=messages, stream=True, store=False,
+                max_output_tokens=payload["generationConfig"]["maxOutputTokens"])
+    req = urllib.request.Request("https://api.openai.com/v1/responses",
+        data=json.dumps(body).encode(), headers={"Content-Type":"application/json",
+        "Authorization":"Bearer " + os.environ["OPENAI_API_KEY"].strip()})
+    try:
+        return urllib.request.urlopen(req, timeout=90)
+    except urllib.error.HTTPError as err:
+        err.close()
+        if err.code == 429:
+            raise RuntimeError("c-fat man reached its API limit. Try g-little boy.") from None
+        raise RuntimeError("c-fat man is unavailable. Try g-little boy.") from None
+
+
+def openai_chunks(event):
+    kind = event.get("type")
+    if kind in ("response.output_text.delta", "response.refusal.delta"):
+        if event.get("delta"):
+            yield event["delta"]
+    elif kind in ("error", "response.failed", "response.incomplete"):
+        raise RuntimeError("c-fat man could not finish this response. Try a shorter prompt.")
+
+
+def _wsgi_stream_chat(upstream, use_openai):
+    chunks = openai_chunks if use_openai else extract_text_from_sse_data
+    completed = False
     try:
         for raw_line in upstream:
             if not raw_line:
@@ -407,7 +463,12 @@ def _wsgi_stream_gemini(upstream):
             if not line.startswith("data:"):
                 continue
             data_line = line[5:].strip()
-            for generated_text in extract_text_from_sse_data(data_line):
+            if use_openai:
+                data_line = json.loads(data_line)
+            if use_openai and data_line.get('type') == 'response.completed':
+                completed = True
+                break
+            for generated_text in chunks(data_line):
                 packet = (
                     "data: " + json.dumps(
                         {"text": generated_text}, ensure_ascii=False
@@ -415,11 +476,13 @@ def _wsgi_stream_gemini(upstream):
                 ).encode("utf-8")
                 yield packet
 
+        if use_openai and not completed:
+            raise RuntimeError("c-fat man connection interrupted. Please retry.")
         yield (
             "data: " + json.dumps({"done": True}) + "\n\n"
         ).encode("utf-8")
     except (BrokenPipeError, ConnectionResetError, GeneratorExit):
-        # The visitor disconnected; stop reading from Gemini.
+        # The visitor disconnected; stop reading from the provider.
         return
     except Exception as exc:
         packet = (
@@ -454,7 +517,8 @@ def _wsgi_chat(environ, start_response):
 
         if not user_text and not attachments:
             return _wsgi_json(start_response, 400, {"error": "Please enter a message."})
-        if not GEMINI_API_KEY:
+        use_openai = environ["mpoxel.model"] == "openai"
+        if not use_openai and not GEMINI_API_KEY:
             return _wsgi_json(
                 start_response, 500,
                 {"error": "GEMINI_API_KEY environment variable is missing."},
@@ -481,7 +545,7 @@ def _wsgi_chat(environ, start_response):
             )
 
         payload = build_payload(user_text, history, attachments, request_data.get("work") is True, request_data.get("tool"), request_data.get("requestedQuiz") is True)
-        upstream = open_gemini_stream(payload,environ["mpoxel.model"])
+        upstream = open_openai_stream(payload) if use_openai else open_gemini_stream(payload,environ["mpoxel.model"])
 
         start_response(
             "200 OK",
@@ -494,7 +558,7 @@ def _wsgi_chat(environ, start_response):
         )
         # Ownership of the semaphore and upstream response transfers to the
         # generator, which releases both even if the client disconnects.
-        return _wsgi_stream_gemini(upstream)
+        return _wsgi_stream_chat(upstream, use_openai)
 
     except OverflowError as exc:
         if acquired:
@@ -808,6 +872,8 @@ def protected(environ, respond, path):
     if not receipt: return _wsgi_json(respond,200,view)
     environ['mpoxel.body']=data
     environ['mpoxel.model']=accounts.models(view['plan'])[data.get('model','standard')]
+    if action != 'chat' and environ['mpoxel.model'] == 'openai':
+        environ['mpoxel.model'] = accounts.models(view['plan'])['g-little boy']
     def run():
         ok=False
         def begin(status,headers,exc_info=None):

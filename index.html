@@ -1650,7 +1650,7 @@ body.work{--accent:#fff;--border:#292929;--muted:#aaa;--panel:#121212;--bg:black
 <small>Access lasts 365 days from activation. Save your payment ID.</small>
 <button type="button" data-buy="pro">Pay ₹2,999</button>
 </div></article>
-<article><b>Mpoxel AI Max · ₹7,999/year</b><br>Unlimited weekly usage · WORK · All configured models
+<article><b>Mpoxel AI Max · ₹7,999/year</b><br>Unlimited weekly usage · WORK · g-little boy and c-fat man
 <div id="maxCheckout" hidden style="margin-top:12px">
 <small>Access lasts 365 days from activation. Save your payment ID.</small>
 <small id="upgradeNote" hidden> Max replaces your current Pro term immediately.</small>
@@ -2581,7 +2581,7 @@ async function streamGeminiResponse({ text, attachments }) {
     if (buffer.trim()) processEvent(buffer);
 
     if (!streamingReply.text) {
-      throw new Error('Gemini returned an empty response. Check the backend model and API logs.');
+      throw new Error('The model returned an empty response. Check the backend model and API logs.');
     }
   } catch (error) {
     try { await reader.cancel(); } catch (_) {}
@@ -2986,7 +2986,15 @@ function drawBalance(){
   $('topOffer').textContent=(a.weekly===0?'Weekly limit reached. ':'')+'50 extra credits · ₹'+(name==='MAX'?20:49)+' · expire at weekly reset';
   const select=$('chooseModel'),prev=select.value;
   select.replaceChildren(...a.models.map(x=>new Option(x==='standard'?'Standard':x,x)));
-  if(a.models.includes(prev))select.value=prev;
+  if(a.plan==='max' && !a.models.includes('c-fat man')){
+    const pending=new Option('c-fat man · unavailable','');
+    pending.disabled=true;
+    select.add(pending);
+  }
+  const preference=mpoxelStorage.getItem('mpoxel.model:'+signedUser.uid);
+  if(a.models.includes(preference))select.value=preference;
+  else if(a.models.includes(prev))select.value=prev;
+  select.onchange=()=>mpoxelStorage.setItem('mpoxel.model:'+signedUser.uid,select.value);
   $('modeSwitch').dataset.plan=a.plan;
   updateModeLabel();
 }
