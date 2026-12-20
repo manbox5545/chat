@@ -1634,31 +1634,198 @@ body.work{--accent:#fff;--border:#292929;--muted:#aaa;--panel:#121212;--bg:black
 #plans button:disabled{opacity:.55;cursor:default}
 #chooseModel{max-width:100%}
 </style>
-<dialog id="access"><small>MPOXEL / AI</small><h2>Your workspace</h2><p>Sign in to sync your credits. Conversations stay in this browser.</p>
-<button id="login" disabled>Continue with Google</button>
-<button id="switchUser" hidden>Sign out</button><div id="authError" role="alert">Connecting…</div></dialog>
-<dialog id="plans"><button id="dismiss">Close</button><small id="who"></small><h2 id="tier"></h2>
+<style>
+/* Mpoxel workspace */
+body,body.work{--bg:#0e0f13;--panel:#191b21;--muted:#a4a7b4;--border:#ffffff17;--tint:#b5caff;--text:#f6f7fb;--surface:#ffffff0b;background:var(--bg)!important;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+body.soft-theme{--bg:#1b2030;--panel:#262d43;--surface:#ffffff10}
+body:before,#intro{display:none!important}
+button{cursor:pointer;transition:background .18s,transform .18s,opacity .18s}
+button:active{transform:scale(.98)}
+button:disabled{cursor:default}
+[hidden],#access [hidden],#plans [hidden]{display:none!important}
+#access,#plans{font-family:inherit;box-shadow:0 40px 120px #0008;max-width:none;max-height:94vh;max-height:94dvh;border:1px solid #ffffff20;background:#16171d;border-radius:28px;padding:0}
+#access::backdrop{background:radial-gradient(ellipse at 30% 25%,#1c233b,transparent 60%),#090a0f;backdrop-filter:none}
+#access{width:min(880px,92vw)}
+.entry{display:grid;grid-template-columns:1fr 1fr;min-height:min(530px,86vh)}
+.cover,.sign{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;position:relative}
+.cover{padding:32px;justify-content:space-between;overflow:hidden;background:radial-gradient(ellipse at 25% 50%,#3264d745,transparent 60%),radial-gradient(ellipse at 70% 65%,#972fe938,transparent 60%),linear-gradient(145deg,#161e37,#0b0c14 65%)}
+.cover strong{font-size:21px;letter-spacing:-.7px;align-self:flex-start}
+.halo{width:92%;max-width:340px;filter:drop-shadow(0 0 14px #7396ff66)}
+.caption{font-size:13px;letter-spacing:2px;color:#cbd2ec}
+.sign{padding:42px;min-width:0}
+#access .sign h2{font-size:34px;letter-spacing:-1.3px;line-height:1.15;margin:0 0 12px}
+#access .sign p{font-size:15px;line-height:1.55;max-width:295px;margin:0 0 28px;overflow-wrap:anywhere}
+#access #login{display:flex;align-items:center;justify-content:center;gap:11px;width:100%;max-width:314px;background:#fafafa;font-size:15px;color:#11131b;height:52px;border-radius:30px;margin:0}
+#access #login:hover{background:#e6edff}
+#access #login:disabled{opacity:.65}
+#access .sign small{color:#999fac;font-size:12px;margin-top:16px}
+#authError{font-size:13px;margin-top:12px;color:#c4ceef}
+#authError:empty{display:none}
+#access #switchUser{margin-top:10px;background:none;color:#adc7ff;border:none}
+#plans::backdrop{background:#04050ab8;backdrop-filter:blur(16px)}
+#plans{width:min(720px,96vw);padding:0 26px 18px;line-height:1.42;scrollbar-width:thin;overscroll-behavior:contain}
+#plans header{position:sticky;top:0;z-index:3;background:#16171df7;padding:19px 0 12px}
+#plans header h2{letter-spacing:-.65px;font-size:23px;margin:2px 0}
+#plans #who{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#plans #dismiss{border:0;border-radius:50%;font-size:23px;line-height:1;padding:0;width:38px;height:38px;background:#ffffff10}
+.limits{padding:15px 17px;border-radius:17px;background:#ffffff09;font-size:13px}
+#plans progress{height:6px;accent-color:#88baff;margin:6px 0 9px}
+#timeNote{font-size:12px;line-height:1.6}
+#plans article{margin:0;padding:13px 0;border:0;font-size:14px}
+#plans .picker{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#plans #chooseModel{margin-left:auto;background:#262931;color:white;padding:9px;border-radius:12px}
+#chatQuota{display:block}
+#plans h3{font-size:19px;letter-spacing:-.4px;margin:8px 0 12px}
+#plans table{width:100%;border-spacing:0;table-layout:fixed;text-align:center;overflow:hidden;border:1px solid var(--border);border-radius:17px;font-size:13px;font-variant-numeric:tabular-nums}
+#plans th,#plans td{padding:10px 4px;word-break:normal;overflow-wrap:anywhere;border-bottom:1px solid #ffffff0c}
+#plans th:first-child{width:28%;text-align:left;padding-left:13px;color:#c4c6d2;font-weight:500}
+#plans thead th{background:#ffffff07;vertical-align:bottom;color:white;font-size:14px}
+#plans th b{display:block;font-size:22px;letter-spacing:-.65px}
+#plans th del{margin-left:5px;color:#b4bdd7;font-weight:400;font-size:12px}
+#plans tbody tr:nth-child(even){background:#ffffff04}
+#plans tr>:nth-child(3){background:#548bff1b;color:#c2d6ff}
+#plans tbody tr:last-child>*{border:0}
+#plans .offers{display:flex;gap:10px;margin:12px 0 7px}
+#plans .offers>div{flex:1}
+#plans button[data-buy]{width:100%;font:600 14px system-ui;letter-spacing:-.2px;border:none;margin:0;border-radius:14px;padding:13px 5px;background:#4586ff;color:white}
+#plans button[data-buy=max]{background:#f2f3ff;color:#171722}
+#plans button[data-buy=topup]{background:#273755;color:#c8dfff;margin-top:9px}
+#plans .terms{font-size:12px;display:block}
+#plans details{font-size:14px;padding:13px 0;border-block:1px solid var(--border)}
+#plans summary{cursor:pointer}
+#plans #logout{background:none;color:#ffa9a9;border:none;padding:7px 0}
+#plans #stopMonthly{margin-top:6px}
+#payNotice:not(:empty),#planError:not(:empty){padding:12px}
+body .app .sidebar{padding:18px 14px 12px;background:#15161b!important;border-color:var(--border)!important}
+.brand{padding:6px 6px 24px}
+.logo,#mpoxel-chat .mpoxel-welcome .mpoxel-welcome-icon{background:radial-gradient(circle at 25% 15%,#94dfff,transparent 53%),linear-gradient(138deg,#276bf6 28%,#8664f8 70%,#fdace1);border:1px solid #ffffff40;box-shadow:0 5px 20px #315fff30;color:white}
+.brand-name{font-weight:650;font-size:18px}
+.brand-sub{font-size:12px}
+body .app #newChat{background:#f3f5fb!important;color:#151722!important;font-weight:600;font-size:14px;border:0;box-shadow:none;border-radius:14px;min-height:44px}
+.sidebar .section-title{font-size:12px;letter-spacing:0;text-transform:none;color:#999fac!important}
+body .app .history-item{border:none;background:none;border-radius:11px;min-height:42px;color:#caced8!important}
+body .app .history-item.active,body .app .history-item:hover{background:#ffffff0d}
+body .app .sidebar-bottom{background:none!important;border-top:1px solid var(--border)!important;padding:12px 0 0}
+.sidebar #balance{margin:0;background:#ffffff08;color:#e4eafe;border:1px solid #ffffff0e;border-radius:14px;padding:13px 10px;min-height:48px;font-size:12px;letter-spacing:-.2px}
+#balance:after{content:'›';float:right;font-size:17px;line-height:14px}
+body .app .main,body .main #mpoxel-chat{background:var(--bg)!important}
+body .app .navbar{inset:0 0 auto;left:0;top:0;right:0;height:68px;border:0;background:transparent!important;box-shadow:none;backdrop-filter:none;padding:0 24px}
+.navbar .nav-btn,body.work .navbar .nav-btn{width:38px;height:38px;background:transparent!important;border:none;font-size:18px;color:#c5c7d0;border-radius:50%}
+body .navbar .nav-btn:hover{background:#ffffff14!important}
+.navbar .online{font-size:12px;color:#a0a4b2!important}
+#planLink{border:none;color:#c7daff;font-weight:600;font-size:13px;border-radius:24px;background:#407bf52b;padding:10px 16px}
+.modes{display:flex;padding:3px;border-radius:13px;background:#ffffff0c;border:1px solid #ffffff0b}
+.modes button,.modes #modeSwitch{background:none;border:none;font:550 14px system-ui;color:#a4a7b4;border-radius:10px;margin:0;padding:7px 16px;letter-spacing:0}
+.modes [aria-pressed=true],.modes #modeSwitch[aria-pressed=true]{background:#393b43;color:#fff;box-shadow:0 2px 5px #0003}
+.work .navbar #workspace{max-width:135px;font-size:13px;border-color:var(--border);background:var(--panel)}
+body .main #mpoxel-chat{padding-top:68px}
+body .main #mpoxel-chat .chat-layout,body .main #mpoxel-chat .chat-body,body .main #mpoxel-chat #messagesList{background:transparent!important}
+body .main #mpoxel-chat #messagesList{padding:18px max(22px,calc((100% - 760px)/2));gap:22px}
+body .main #mpoxel-chat .chat-message-from-bot{width:auto;max-width:100%;background:none!important;box-shadow:none!important;border:none!important;padding:6px 1px!important;font-size:16px}
+body .main #mpoxel-chat .chat-message-from-user{background:#252832!important;border:none!important;box-shadow:none;border-radius:21px!important;padding:12px 17px!important}
+#mpoxel-chat .mpoxel-welcome{color:white!important;min-height:0;flex-shrink:0;padding:20px 0;width:100%;max-width:700px}
+#mpoxel-chat .mpoxel-welcome .mpoxel-welcome-icon{width:68px;height:68px;font-size:39px;border-radius:21px;margin-bottom:25px;box-shadow:0 0 88px #5480ff55}
+#mpoxel-chat .mpoxel-welcome h2{font-size:clamp(30px,3.7vw,44px);line-height:1.14;font-weight:630;letter-spacing:-1.45px;margin-bottom:12px}
+#mpoxel-chat .mpoxel-welcome p{color:#a4a8b5;font-size:15px}
+#mpoxel-chat .workPrompts{margin-top:24px;gap:9px}
+#mpoxel-chat .workPrompts button{padding:11px 16px;border-radius:30px;border:1px solid #ffffff17;background:var(--surface);color:#e4e7f3;cursor:pointer;font-weight:500}
+#mpoxel-chat .workPrompts button:hover{background:#ffffff15}
+body .main #mpoxel-chat .chat-footer{width:min(800px,100%);align-self:center;position:relative;padding:10px 18px max(15px,env(safe-area-inset-bottom))!important;background:none!important;border:0!important;backdrop-filter:none}
+body .main #mpoxel-chat .chat-inputs{background:var(--panel)!important;border:1px solid #ffffff24!important;border-radius:28px!important;box-shadow:0 5px 24px #0002;padding:9px 10px 9px 55px;align-items:flex-end}
+body .main #mpoxel-chat .chat-inputs:focus-within{border-color:#739dff99!important}
+#mpoxel-chat .chat-inputs #messageInput{padding:10px 3px!important;font:400 16px/22px system-ui;color:white!important;min-width:0}
+#mpoxel-chat .mpoxel-attachment-bar{position:static;margin:0;gap:0}
+#mpoxel-chat .mpoxel-attachment-list:not(:empty){padding-bottom:10px}
+#mpoxel-chat .mpoxel-attach-menu-wrap{position:absolute;bottom:calc(max(15px,env(safe-area-inset-bottom)) + 34px);left:29px;z-index:3}
+body .main #mpoxel-chat #attachButton{width:39px;min-width:39px;height:39px;min-height:39px;border:0;padding:0;border-radius:50%;font:400 26px system-ui;background:#ffffff0e!important;color:#dedfea!important}
+#mpoxel-chat #attachmentHelp{display:none}
+body .main #mpoxel-chat #sendButton{border-radius:50%!important;width:40px;height:40px;min-width:40px;background:#f4f5fa!important;color:#0e0f13!important;font-size:24px;box-shadow:none}
+#mpoxel-chat #sendButton span{transform:none}
+#mpoxel-chat .mpoxel-composer-note{margin:9px 0 0;line-height:15px;font-size:11px;color:#9699a7!important}
+@media(min-width:761px){body.sidebar-open .sidebar{display:none}}
+@media(max-width:760px){
+#access{width:min(92vw,430px);border-radius:24px}
+.entry{display:block;min-height:0}
+.cover{padding:18px;height:225px;height:clamp(160px,30dvh,265px)}
+.cover strong{font-size:17px}
+.halo{height:calc(100% - 16px);flex-shrink:0}
+.caption,.navbar .online,#fullscreenBtn{display:none}
+.sign{padding:25px 24px 28px}
+#access .sign h2{font-size:29px}
+#access .sign p{margin-bottom:20px;font-size:14px}
+#plans{padding:0 13px 10px;font-size:13px;border-radius:22px}
+#plans table{font-size:12px}
+#plans th,#plans td{padding:10px 2px}
+#plans th:first-child{padding-left:6px;width:27%}
+#plans thead th{font-size:12px}
+#plans th del{display:block;font-size:11px;margin:0}
+#plans th b{font-size:17px}
+#plans button[data-buy]{font-size:13px}
+#plans .picker{font-size:13px}
+#chooseModel{font-size:16px;max-width:76%}
+body .app .navbar{height:62px;padding:0 10px}
+.nav-left,.nav-right{gap:4px}
+.modes button,.modes #modeSwitch{padding:8px 12px;font-size:13px}
+#planLink{padding:10px 12px}
+.work .navbar #workspace{max-width:25vw;padding:8px 4px}
+body .main #mpoxel-chat{padding-top:62px}
+body .main #mpoxel-chat #messagesList{padding:12px 16px}
+#mpoxel-chat .mpoxel-welcome h2{font-size:30px}
+#mpoxel-chat .mpoxel-welcome p{font-size:14px;max-width:300px}
+#mpoxel-chat .workPrompts{gap:7px;margin-top:19px}
+#mpoxel-chat .workPrompts button{padding:10px 12px;font-size:12px}
+body .main #mpoxel-chat .chat-footer{padding-inline:11px!important}
+#mpoxel-chat .mpoxel-attach-menu-wrap{left:22px}
+}
+@media(max-width:450px){.work #scrollBtn{display:none}}
+@media(max-width:380px){.work #themeBtn{display:none}#plans table{font-size:11px}}
+@media(max-height:520px){.cover{height:110px}.entry{min-height:0}.sign{padding:15px}.sign small,.caption{display:none}#mpoxel-chat .mpoxel-welcome-icon{display:none}}
+
+body,button,input,select,textarea,#plans,#access,#plans button,#access button,#plans #chooseModel,#mpoxel-chat .chat-inputs #messageInput,.modes #modeSwitch,.modes button{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,Arial,sans-serif!important}
+.app{height:var(--app-height,100vh)}
+#access #login svg{margin-right:2px}
+#plans .picker>div:empty,#plans .picker>div:has(#chatQuota:empty){display:none}
+#plans #who{max-width:80%}
+#plans #payNotice:not(:empty){position:sticky;top:85px;background:#202930;z-index:2;border-radius:12px}
+#mpoxel-chat #sendButton{display:grid!important;place-items:center;padding:0!important}
+#mpoxel-chat #sendButton svg{width:23px;height:23px}
+#mpoxel-chat .mpoxel-welcome{justify-content:flex-start}
+@media(max-width:760px){#plans th,#plans td{padding-block:8px}#plans header{padding:13px 0 8px}.limits{padding:11px 12px}#plans .picker{padding:9px 0}#plans h3{margin:4px 0 9px}}
+@media(max-width:360px){.navbar #scrollBtn{display:none}.modes button,.modes #modeSwitch{padding-inline:9px}.work .navbar #workspace{max-width:23vw}}
+
+#plans .save{font-size:11px;letter-spacing:0;white-space:nowrap;display:inline-block;background:#1c3832;color:#9ce2c7;border-radius:20px;padding:5px 9px;vertical-align:middle;margin-left:4px}
+#plans .offers button span{font-size:12px;font-weight:500}
+#plans .offers button{padding-block:10px}
+#plans .offers button:hover{filter:brightness(1.07)}
+#plans header{backdrop-filter:blur(18px)}
+#plans [data-buy=topup]:hover{background:#32476c}
+#plans .limits:empty{display:none}
+@media(max-width:360px){
+#plans .save{font-size:10px;padding:4px 6px}
+#plans h3{font-size:16px}
+.work .navbar #workspace{max-width:84px;font-size:12px}
+.work .modes button,.work .modes #modeSwitch{padding-inline:8px}
+}
+</style>
+<dialog id="access" aria-labelledby="authTitle"><div class="entry">
+<div class="cover"><strong>✦ &nbsp; Mpoxel AI</strong><svg viewBox="0 0 300 300" class="halo" aria-hidden="true"><defs><linearGradient id="rain" x1="0" y1="0" x2=".9" y2=".85"><stop stop-color="#7ceaff"/><stop offset=".3" stop-color="#4d91ff"/><stop offset=".6" stop-color="#9182ff"/><stop offset="1" stop-color="#f8bbef"/></linearGradient></defs><g fill="none" stroke="url(#rain)" transform="translate(150 150) rotate(-28)"><ellipse rx="103" ry="47" transform="rotate(-56.44)" opacity=".60" /><ellipse rx="103.24" ry="47.82" transform="rotate(-54.779999999999994)" opacity=".60" /><ellipse rx="103.48" ry="48.64" transform="rotate(-53.12)" opacity=".60" /><ellipse rx="103.72" ry="49.46" transform="rotate(-51.46)" opacity=".60" /><ellipse rx="103.96" ry="50.28" transform="rotate(-49.8)" opacity=".60" /><ellipse rx="104.2" ry="51.1" transform="rotate(-48.14)" opacity=".60" /><ellipse rx="104.44" ry="51.92" transform="rotate(-46.48)" opacity=".60" /><ellipse rx="104.68" ry="52.74" transform="rotate(-44.82)" opacity=".60" /><ellipse rx="104.92" ry="53.56" transform="rotate(-43.16)" opacity=".60" /><ellipse rx="105.16" ry="54.38" transform="rotate(-41.5)" opacity=".60" /><ellipse rx="105.4" ry="55.2" transform="rotate(-39.839999999999996)" opacity=".60" /><ellipse rx="105.64" ry="56.019999999999996" transform="rotate(-38.18)" opacity=".60" /><ellipse rx="105.88" ry="56.84" transform="rotate(-36.519999999999996)" opacity=".60" /><ellipse rx="106.12" ry="57.66" transform="rotate(-34.86)" opacity=".60" /><ellipse rx="106.36" ry="58.48" transform="rotate(-33.199999999999996)" opacity=".60" /><ellipse rx="106.6" ry="59.3" transform="rotate(-31.54)" opacity=".60" /><ellipse rx="106.84" ry="60.12" transform="rotate(-29.88)" opacity=".60" /><ellipse rx="107.08" ry="60.94" transform="rotate(-28.22)" opacity=".60" /><ellipse rx="107.32" ry="61.76" transform="rotate(-26.56)" opacity=".60" /><ellipse rx="107.56" ry="62.58" transform="rotate(-24.9)" opacity=".60" /><ellipse rx="107.8" ry="63.4" transform="rotate(-23.24)" opacity=".60" /><ellipse rx="108.04" ry="64.22" transform="rotate(-21.58)" opacity=".60" /><ellipse rx="108.28" ry="65.03999999999999" transform="rotate(-19.919999999999998)" opacity=".60" /><ellipse rx="108.52" ry="65.86" transform="rotate(-18.259999999999998)" opacity=".60" /><ellipse rx="108.76" ry="66.68" transform="rotate(-16.599999999999998)" opacity=".60" /><ellipse rx="109" ry="67.5" transform="rotate(-14.94)" opacity=".60" /><ellipse rx="109.24" ry="68.32" transform="rotate(-13.28)" opacity=".60" /><ellipse rx="109.48" ry="69.14" transform="rotate(-11.62)" opacity=".60" /><ellipse rx="109.72" ry="69.96" transform="rotate(-9.959999999999999)" opacity=".60" /><ellipse rx="109.96" ry="70.78" transform="rotate(-8.299999999999999)" opacity=".60" /><ellipse rx="110.2" ry="71.6" transform="rotate(-6.64)" opacity=".60" /><ellipse rx="110.44" ry="72.42" transform="rotate(-4.9799999999999995)" opacity=".60" /><ellipse rx="110.68" ry="73.24" transform="rotate(-3.32)" opacity=".60" /><ellipse rx="110.92" ry="74.06" transform="rotate(-1.66)" opacity=".60" /><ellipse rx="111.16" ry="74.88" transform="rotate(0)" opacity=".60" /><ellipse rx="111.4" ry="75.7" transform="rotate(1.66)" opacity=".60" /><ellipse rx="111.64" ry="76.52" transform="rotate(3.32)" opacity=".60" /><ellipse rx="111.88" ry="77.34" transform="rotate(4.9799999999999995)" opacity=".60" /><ellipse rx="112.12" ry="78.16" transform="rotate(6.64)" opacity=".60" /><ellipse rx="112.36" ry="78.97999999999999" transform="rotate(8.299999999999999)" opacity=".60" /><ellipse rx="112.6" ry="79.8" transform="rotate(9.959999999999999)" opacity=".60" /><ellipse rx="112.84" ry="80.62" transform="rotate(11.62)" opacity=".60" /><ellipse rx="113.08" ry="81.44" transform="rotate(13.28)" opacity=".60" /><ellipse rx="113.32" ry="82.25999999999999" transform="rotate(14.94)" opacity=".60" /><ellipse rx="113.56" ry="83.08" transform="rotate(16.599999999999998)" opacity=".60" /><ellipse rx="113.8" ry="83.9" transform="rotate(18.259999999999998)" opacity=".60" /><ellipse rx="114.03999999999999" ry="84.72" transform="rotate(19.919999999999998)" opacity=".60" /><ellipse rx="114.28" ry="85.53999999999999" transform="rotate(21.58)" opacity=".60" /><ellipse rx="114.52" ry="86.36" transform="rotate(23.24)" opacity=".60" /><ellipse rx="114.76" ry="87.18" transform="rotate(24.9)" opacity=".60" /><ellipse rx="115" ry="88" transform="rotate(26.56)" opacity=".60" /><ellipse rx="115.24" ry="88.82" transform="rotate(28.22)" opacity=".60" /><ellipse rx="115.48" ry="89.64" transform="rotate(29.88)" opacity=".60" /><ellipse rx="115.72" ry="90.46000000000001" transform="rotate(31.54)" opacity=".60" /><ellipse rx="115.96" ry="91.28" transform="rotate(33.199999999999996)" opacity=".60" /><ellipse rx="116.2" ry="92.1" transform="rotate(34.86)" opacity=".60" /><ellipse rx="116.44" ry="92.91999999999999" transform="rotate(36.519999999999996)" opacity=".60" /><ellipse rx="116.68" ry="93.74" transform="rotate(38.18)" opacity=".60" /><ellipse rx="116.92" ry="94.56" transform="rotate(39.839999999999996)" opacity=".60" /><ellipse rx="117.16" ry="95.38" transform="rotate(41.5)" opacity=".60" /><ellipse rx="117.4" ry="96.19999999999999" transform="rotate(43.16)" opacity=".60" /><ellipse rx="117.64" ry="97.02" transform="rotate(44.82)" opacity=".60" /><ellipse rx="117.88" ry="97.84" transform="rotate(46.48)" opacity=".60" /><ellipse rx="118.12" ry="98.66" transform="rotate(48.14)" opacity=".60" /><ellipse rx="118.36" ry="99.47999999999999" transform="rotate(49.8)" opacity=".60" /><ellipse rx="118.6" ry="100.3" transform="rotate(51.46)" opacity=".60" /><ellipse rx="118.84" ry="101.12" transform="rotate(53.12)" opacity=".60" /><ellipse rx="119.08" ry="101.94" transform="rotate(54.779999999999994)" opacity=".60" /></g><path fill="white" d="M150 104Q154 146 196 150Q154 154 150 196Q146 154 104 150Q146 146 150 104"/></svg><div class="caption">Chat &nbsp; / &nbsp; Create &nbsp; / &nbsp; Code</div></div>
+<div class="sign"><h2 id="authTitle">Welcome</h2><p id="authCopy">Sign in with Google to chat, create images and work on projects.</p>
+<button id="login" disabled><svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 01-2.2 3.32v2.76h3.56c2.08-1.92 3.28-4.74 3.28-8.09Z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.56-2.76c-1 .66-2.26 1.06-3.72 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84A11 11 0 0012 23Z"/><path fill="#FBBC05" d="M5.84 14.11a6.6 6.6 0 010-4.22V7.05H2.18a11 11 0 000 9.9z"/><path fill="#EA4335" d="M12 5.36c1.62 0 3.06.56 4.2 1.64l3.15-3.15A10.6 10.6 0 0012 1a11 11 0 00-9.82 6.05l3.66 2.84C6.71 7.29 9.14 5.36 12 5.36Z"/></svg><span>Continue with Google</span></button>
+<div id="authError" role="status">Connecting…</div><button id="switchUser" hidden>Use another account</button>
+<small>Free to start. No card required.<br>Chats stay in this browser.</small></div></div></dialog>
+<dialog id="plans" aria-labelledby="tier"><header><button id="dismiss" aria-label="Close plans">×</button><small id="who"></small><h2 id="tier"></h2></header><section class="limits">
 <div id="tank"></div><progress id="fuel" max="100"></progress>
 <div id="weekLabel"></div><progress id="weekly"></progress>
 <div id="timeNote"></div><button id="refill" hidden>Refill now · −10 weekly points</button>
-<small id="billingNote" hidden>Checkout is currently unavailable.</small>
+</section><small id="billingNote" hidden>Checkout is currently unavailable.</small>
 <div id="payNotice" role="status"></div><div id="planError" role="alert"></div>
-<article>Model &nbsp; <select id="chooseModel" aria-label="AI model"></select><div><small id="chatQuota"></small></div></article>
+<article class="picker"><label for="chooseModel">AI model</label>  <select id="chooseModel" aria-label="AI model"></select><div><small id="chatQuota"></small></div></article>
 <article id="monthlyPanel" hidden><b id="monthlyInfo"></b><br>
 <button type="button" id="stopMonthly">Cancel AutoPay</button></article>
-<article><b>Free · ₹0</b><br>100 hourly credits · 100 weekly points · Gemini · Image creation · ₹49 for 50 extra credits · Chat 10–15 · WORK 20–50 hourly credits</article>
-<article><b>Mpoxel AI Pro · ₹499/month</b><br>200 hourly credits · No weekly cap · WORK · Gemini, 10 ChatGPT messages per day and selected new models · Image creation · ₹40 for 100 extra credits
-<div id="proCheckout" hidden style="margin-top:12px">
-<div id="proMonthly"><small>Monthly AutoPay renews for up to 60 months. Cancel anytime and keep the paid term.</small>
-<button type="button" data-monthly="yes" data-buy="pro">Start AutoPay · ₹499/month</button></div>
-</div></article>
-<article><b>Mpoxel AI Max · ₹899/month</b><br>No hourly or weekly cap · WORK · Gemini, ChatGPT and all available models · Unlimited image creation
-<div id="maxCheckout" hidden style="margin-top:12px">
-<div id="maxMonthly"><small>Monthly AutoPay renews for up to 60 months. Cancel anytime and keep the paid term.</small>
-<button type="button" data-monthly="yes" data-buy="max">Start AutoPay · ₹899/month</button></div>
-</div></article>
-<article><div id="topOffer"></div><button type="button" data-buy="topup" id="buyTop" hidden>Buy 50 credits</button></article>
-<small>Free messages use 10–15 hourly credits in Chat or 20–50 in WORK, based on prompt length, attachments and reply length. The last message uses at most your remaining hourly credits. Pro and bonus messages use 1 credit. On Free and Pro, image prompts cost 1 and rendering costs 4. Free uses 1 weekly point per 10 regular messages, including WORK. Image credits count toward that limit too. Empty tanks refill after an hour. Balances reset Monday at midnight IST.</small>
+<h3>Compare plans <span class="save">Save ₹101/mo on Pro</span></h3><table aria-label="Monthly plan comparison"><thead><tr><th scope="col">Per month</th><th scope="col">Free<b>₹0</b></th><th scope="col">Pro<del aria-label="Reference price ₹600">₹600</del><b>₹499</b></th><th scope="col">Max<b>₹899</b></th></tr></thead><tbody><tr><th scope="row">Work mode</th><td>Limited</td><td>Included</td><td>Included</td></tr><tr><th scope="row">Gemini</th><td>Yes</td><td>Yes</td><td>Yes</td></tr><tr><th scope="row">ChatGPT</th><td>—</td><td>10/day</td><td>Unlimited</td></tr><tr><th scope="row">Weekly points</th><td>100</td><td>No cap</td><td>No cap</td></tr><tr><th scope="row">Hourly credits</th><td>100</td><td>200</td><td>No cap</td></tr><tr><th scope="row">New models</th><td>—</td><td>Selected</td><td>All</td></tr><tr><th scope="row">Image creation</th><td>Credits</td><td>Credits</td><td>Unlimited</td></tr><tr><th scope="row">Top-up</th><td>₹49 · 50 cr</td><td>₹40 · 100 cr</td><td>—</td></tr></tbody></table>
+<div class="offers"><div id="proCheckout" hidden><div id="proMonthly"><button type="button" data-monthly="yes" data-buy="pro">Pro · ₹499/mo<br><span>Start AutoPay</span></button></div></div><div id="maxCheckout" hidden><div id="maxMonthly"><button type="button" data-monthly="yes" data-buy="max">Max · ₹899/mo<br><span>Start AutoPay</span></button></div></div></div>
+<small class="terms">Monthly AutoPay renews for up to 60 months. Cancel anytime and keep access through the paid term.</small><article><div id="topOffer"></div><button type="button" data-buy="topup" id="buyTop" hidden>Buy 50 credits</button></article>
+<details><summary>How credits work</summary><small>Free messages use 10–15 hourly credits in Chat or 20–50 in WORK, based on prompt length, attachments and reply length. The last message uses at most your remaining hourly credits. Pro and bonus messages use 1 credit. On Free and Pro, image prompts cost 1 and rendering costs 4. Free uses 1 weekly point per 10 regular messages, including WORK. Image credits count toward that limit too. Empty tanks refill after an hour. Balances reset Monday at midnight IST.</small></details>
 <article><button id="logout">Sign out</button></article></dialog>
 <div id="intro">
 
@@ -1704,7 +1871,7 @@ body.work{--accent:#fff;--border:#292929;--muted:#aaa;--panel:#121212;--bg:black
 
         <div class="brand-name">Mpoxel AI</div>
 
-        <div class="brand-sub">AI workspace</div>
+        <div class="brand-sub">Personal workspace</div>
 
       </div>
 
@@ -1718,8 +1885,8 @@ body.work{--accent:#fff;--border:#292929;--muted:#aaa;--panel:#121212;--bg:black
 
     </button>
 
-    <button class="new-chat" id="modeSwitch">[ WORK ]</button>
-    <button id="balance">Account</button>
+    
+    
     <div class="section-title">
 
       Recent conversations
@@ -1734,11 +1901,7 @@ body.work{--accent:#fff;--border:#292929;--muted:#aaa;--panel:#121212;--bg:black
 
     <div class="sidebar-bottom">
 
-      <div class="sidebar-info">
-
-        ✦ Mpoxel AI
-
-      </div>
+      <button id="balance" title="View account and plans">Account</button>
 
     </div>
 
@@ -1762,17 +1925,13 @@ body.work{--accent:#fff;--border:#292929;--muted:#aaa;--panel:#121212;--bg:black
 
           title="Chat history"
 
-          aria-label="Open chat history">
+          aria-label="Open chat history"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M4 6h16M4 12h12M4 18h16"/></svg></button>
 
-          ☰
-
-        </button>
-
-        <select id="workspace" aria-label="Work mode"><option value="general">General</option><option value="coding">Coding</option><option value="learning">Learning</option></select><span class="model-label">✦ Mpoxel AI · Gemini AI</span>
+        <div class="modes"><button id="chatMode">Chat</button><button id="modeSwitch">Work</button></div><select id="workspace" aria-label="Work mode"><option value="general">General</option><option value="coding">Coding</option><option value="learning">Learning</option></select>
 
       </div>
 
-      <div class="nav-right">
+      <div class="nav-right"><button id="planLink" aria-label="Account and plans">Plans</button>
 
         <div class="online" id="onlineStatus">
 
@@ -1790,11 +1949,7 @@ body.work{--accent:#fff;--border:#292929;--muted:#aaa;--panel:#121212;--bg:black
 
           title="Toggle theme"
 
-          aria-label="Toggle theme">
-
-          ☼
-
-        </button>
+          aria-label="Toggle theme"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M20 15a9 9 0 0 1-11-11 9 9 0 1 0 11 11Z"/></svg></button>
 
         <button
 
@@ -1804,11 +1959,7 @@ body.work{--accent:#fff;--border:#292929;--muted:#aaa;--panel:#121212;--bg:black
 
           title="Latest message"
 
-          aria-label="Scroll to latest message">
-
-          ↓
-
-        </button>
+          aria-label="Scroll to latest message"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M12 4v16m-6-6 6 6 6-6"/></svg></button>
 
         <button
 
@@ -1818,11 +1969,7 @@ body.work{--accent:#fff;--border:#292929;--muted:#aaa;--panel:#121212;--bg:black
 
           title="Fullscreen"
 
-          aria-label="Toggle fullscreen">
-
-          ⛶
-
-        </button>
+          aria-label="Toggle fullscreen"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg></button>
 
       </div>
 
@@ -1836,17 +1983,17 @@ body.work{--accent:#fff;--border:#292929;--muted:#aaa;--panel:#121212;--bg:black
           <div class="chat-messages-list" id="messagesList" aria-live="polite">
             <div class="mpoxel-welcome">
               <div class="mpoxel-welcome-icon">✦</div>
-              <h2>Welcome to Mpoxel AI</h2>
-              <p>Your intelligent workspace. Ask a question, share an image, or upload a document.</p>
+              <h2>How can I help?</h2>
+              <p>Ask a question, share a file or start with an idea.</p>
             </div>
           </div>
         </div>
         <div class="chat-footer">
           <div class="mpoxel-attachment-bar">
             <div class="mpoxel-attach-menu-wrap">
-              <button type="button" class="mpoxel-attach-trigger" id="attachButton"
+              <button type="button" title="Attach a file or photo" class="mpoxel-attach-trigger" id="attachButton"
                 aria-label="Add an attachment" aria-expanded="false">
-                <span aria-hidden="true">📎</span><span>Add</span>
+                <span aria-hidden="true">+</span>
               </button>
               <div class="mpoxel-attach-menu" id="attachMenu" role="menu">
                 <button type="button" class="mpoxel-attach-option" id="chooseFiles" role="menuitem">
@@ -1866,10 +2013,8 @@ body.work{--accent:#fff;--border:#292929;--muted:#aaa;--panel:#121212;--bg:black
           </div>
           <form class="chat-inputs" id="chatForm">
             <textarea id="messageInput" rows="1" maxlength="30000"
-              placeholder="Ask Mpoxel AI anything..." aria-label="Message Mpoxel AI"></textarea>
-            <button type="submit" class="mpoxel-send-button" id="sendButton" aria-label="Send message">
-              <span aria-hidden="true">➤</span>
-            </button>
+              placeholder="Message Mpoxel AI" aria-label="Message Mpoxel AI"></textarea>
+            <button type="submit" class="mpoxel-send-button" id="sendButton" aria-label="Send message"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button>
           </form>
           <div class="mpoxel-composer-note">Chats saved in this browser</div>
         </div>
@@ -2061,9 +2206,11 @@ function closeSidebar() { document.body.classList.remove('sidebar-open'); }
 $('menuBtn').addEventListener('click', () => document.body.classList.toggle('sidebar-open'));
 $('overlay').addEventListener('click', closeSidebar);
 $('scrollBtn').addEventListener('click', () => $('messagesList')?.scrollTo({ top: $('messagesList').scrollHeight, behavior: 'smooth' }));
+if(mpoxelStorage.getItem('mpoxel.soft')==='true')document.body.classList.add('soft-theme');
 $('themeBtn').addEventListener('click', () => {
   const enabled = document.body.classList.toggle('soft-theme');
-  $('themeBtn').textContent = enabled ? '✦' : '☼';
+  mpoxelStorage.setItem('mpoxel.soft',String(enabled));
+  $('themeBtn').setAttribute('aria-pressed',String(enabled));
   document.body.style.setProperty('--accent', enabled ? '#9a8bff' : '#8275ff');
 });
 $('fullscreenBtn').addEventListener('click', async () => {
@@ -2078,9 +2225,10 @@ document.addEventListener('fullscreenchange', () => {
 
 let workMode = mpoxelStorage.getItem('mpoxel.mode') === 'work';
 function updateModeLabel(){
-  const button=$('modeSwitch');
-  button.textContent=(workMode?'[ CHAT ]':'[ WORK ]')+
-    (button.dataset.plan==='free'?(workMode?' · 10–15 credits':' · 20–50 credits'):'');
+  $('chatMode').setAttribute('aria-pressed',String(!workMode));
+  $('modeSwitch').setAttribute('aria-pressed',String(workMode));
+  $('chatMode').title=$('modeSwitch').dataset.plan==='free'?'Chat · 10–15 credits':'Chat';
+  $('modeSwitch').title=$('modeSwitch').dataset.plan==='free'?'Work · 20–50 credits':'Work';
 }
 function setMode(active){
   workMode=active;
@@ -2090,7 +2238,8 @@ function setMode(active){
   mpoxelStorage.setItem('mpoxel.mode',active?'work':'chat');
 }
 setMode(workMode);
-$('modeSwitch').onclick=e=>{
+$('chatMode').onclick=$('modeSwitch').onclick=e=>{
+  if((e.currentTarget.id==='modeSwitch')===workMode)return;
   if(!account){plans.showModal();return}
   document.documentElement.style.setProperty('--origin',e.clientX+'px '+e.clientY+'px');
   const update=()=>{
@@ -2270,10 +2419,20 @@ function showWelcomeIfEmpty() {
   const welcome = document.createElement('div');
   welcome.className = 'mpoxel-welcome';
   const icon = document.createElement('div'); icon.className = 'mpoxel-welcome-icon'; icon.textContent = '✦';
-  const heading = document.createElement('h2'); heading.textContent = 'Welcome to Mpoxel AI';
+  const heading = document.createElement('h2'); heading.textContent = 'How can I help?';
   const paragraph = document.createElement('p');
-  paragraph.textContent = 'Your intelligent workspace. Ask a question, share an image, or upload a document.';
-  welcome.append(icon, heading, paragraph); if(workMode) workWelcome(welcome,heading,paragraph); $('messagesList').appendChild(welcome);
+  paragraph.textContent = 'Ask a question, share a file or start with an idea.';
+  welcome.append(icon, heading, paragraph); if(workMode) workWelcome(welcome,heading,paragraph);
+  else {
+    const prompts=addNode(welcome,'div');prompts.className='workPrompts';
+    for(const [label,seed] of [['Create an image','Create an image of '],['Help me write','Help me write '],['Explain a topic','Explain step by step how ']]){
+      addNode(prompts,'button',label).onclick=()=>{
+        const field=$('messageInput');
+        if(!field.value.trim())field.value=seed;
+        field.dispatchEvent(new Event('input'));field.focus();
+      };
+    }
+  } $('messagesList').appendChild(welcome);
 }
 function renderHistory() {
   const container = $('history'); container.replaceChildren();
@@ -2742,7 +2901,7 @@ async function sendMessage(event) {
     if (!wantsExample && isImageGenerationRequest(sentText) && !attachments.length) {
       await sendImageGenerationRequest(sentText);
     } else {
-      setStatus('Gemini is thinking…');
+      setStatus('Thinking…');
       await streamGeminiResponse({ text: sentText, attachments });
     }
     selectedFiles.forEach(item => URL.revokeObjectURL(item.previewUrl));
@@ -2778,121 +2937,15 @@ function initializeLocal() {
     setActiveConversation(activeConversationId);
   }
   renderHistory(); setStatus('Ready');
-  $('modelLabel') && ($('modelLabel').textContent = `✦ Mpoxel AI · ${MODEL_NAME}`);
+
   const note = document.querySelector('.mpoxel-composer-note');
   if (note) note.textContent = 'Chats saved in this browser';
 }
 
-/* Preserve the original Mpoxel startup intro, but initialize browser storage using the browser storage + Gemini stack. */
-async function startMpoxel() {
-  const intro = $('intro');
-  const canvas = $('intro-canvas');
-  const status = $('intro-status');
-  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const lowEnd = (navigator.hardwareConcurrency || 4) <= 4 ||
-    matchMedia('(max-width:600px)').matches || (navigator.deviceMemory || 4) <= 4;
-  let renderer = null, running = false, frame = 0, finished = false;
-
-  function openApp() {
-    if (finished) return;
-    finished = true;
-    running = false;
-    cancelAnimationFrame(frame);
-    if (renderer) { renderer.dispose(); renderer.forceContextLoss(); renderer = null; }
-    intro.classList.add('hidden');
-    initializeLocal();
-  }
-
-  if (reducedMotion) { status.textContent = 'Opening your workspace…'; setTimeout(openApp, 250); return; }
-  const safetyTimer = setTimeout(openApp, 6500);
-
-  try {
-    status.textContent = 'Building your AI workspace…';
-    const THREE = await import('https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js');
-    if (finished) return;
-    const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, .1, 100);
-    camera.position.z = 7;
-    renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: !lowEnd, powerPreference: 'low-power' });
-    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, lowEnd ? 1 : 1.5));
-    renderer.setSize(innerWidth, innerHeight);
-
-    const orbGeometry = new THREE.IcosahedronGeometry(1.15, lowEnd ? 1 : 2);
-    const orb = new THREE.Mesh(orbGeometry, new THREE.MeshStandardMaterial({
-      color: 0x7564ff, metalness: .55, roughness: .28, emissive: 0x241080,
-      emissiveIntensity: 1.1, flatShading: true
-    }));
-    scene.add(orb);
-    const wireGeometry = new THREE.IcosahedronGeometry(1.2, 1);
-    const wire = new THREE.Mesh(wireGeometry, new THREE.MeshBasicMaterial({
-      color: 0xb4a5ff, wireframe: true, transparent: true, opacity: .19
-    }));
-    scene.add(wire);
-    const ringGeometry = new THREE.TorusGeometry(1.65, .012, 6, lowEnd ? 32 : 64);
-    const ring = new THREE.Mesh(ringGeometry, new THREE.MeshBasicMaterial({
-      color: 0x9380ff, transparent: true, opacity: .7
-    }));
-    ring.rotation.x = 1.1; ring.rotation.y = .35; scene.add(ring);
-    const light = new THREE.PointLight(0x9280ff, 25);
-    light.position.set(2, 2, 4); scene.add(light); scene.add(new THREE.AmbientLight(0x6677bb, 1.8));
-
-    const starCount = lowEnd ? 55 : 120;
-    const positions = new Float32Array(starCount * 3);
-    for (let i = 0; i < starCount; i++) {
-      positions[i * 3] = (Math.random() - .5) * 11;
-      positions[i * 3 + 1] = (Math.random() - .5) * 7;
-      positions[i * 3 + 2] = (Math.random() - .5) * 4;
-    }
-    const starGeometry = new THREE.BufferGeometry();
-    starGeometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    const stars = new THREE.Points(starGeometry, new THREE.PointsMaterial({
-      color: 0xb3aaff, size: lowEnd ? .025 : .035, transparent: true, opacity: .7
-    }));
-    scene.add(stars);
-
-    const start = performance.now();
-    const duration = 2100;
-    running = true;
-    status.textContent = 'Opening Mpoxel AI…';
-    function cleanup() {
-      running = false; cancelAnimationFrame(frame);
-      orbGeometry.dispose(); orb.material.dispose();
-      wireGeometry.dispose(); wire.material.dispose();
-      ringGeometry.dispose(); ring.material.dispose();
-      starGeometry.dispose(); stars.material.dispose();
-    }
-    function resize() {
-      if (!renderer || finished) return;
-      camera.aspect = innerWidth / innerHeight;
-      camera.updateProjectionMatrix();
-      renderer.setSize(innerWidth, innerHeight);
-    }
-    window.addEventListener('resize', resize, { passive: true });
-    function animate(now) {
-      if (!running || finished) return;
-      const progress = Math.min((now - start) / duration, 1);
-      const ease = 1 - Math.pow(1 - progress, 3);
-      orb.rotation.y += .009; orb.rotation.x += .003;
-      wire.rotation.y -= .004; wire.rotation.x += .002; ring.rotation.z += .004;
-      orb.scale.setScalar(.3 + ease * .7);
-      renderer.render(scene, camera);
-      if (progress < 1) frame = requestAnimationFrame(animate);
-      else {
-        cleanup();
-        window.removeEventListener('resize', resize);
-        clearTimeout(safetyTimer);
-        openApp();
-      }
-    }
-    frame = requestAnimationFrame(animate);
-    window.addEventListener('pagehide', cleanup, { once: true });
-  } catch (error) {
-    console.warn('Three.js intro unavailable:', error);
-    clearTimeout(safetyTimer);
-    openApp();
-  }
+async function startMpoxel(){
+  $('intro').classList.add('hidden');
+  initializeLocal();
 }
-
 let signedUser=null,account=null,signOutUser,refreshSeq=0;
 const gate=$('access'), plans=$('plans');
 const payButtons=[...plans.querySelectorAll('[data-buy]')];
@@ -2990,7 +3043,7 @@ for(const btn of payButtons)btn.onclick=async()=>{
 };
 gate.oncancel=e=>e.preventDefault();
 $('dismiss').onclick=()=>plans.close();
-$('balance').onclick=()=>{plans.showModal();refreshAccount().catch(reportPlan)};
+$('planLink').onclick=$('balance').onclick=()=>{closeSidebar();plans.showModal();plans.scrollTop=0;refreshAccount().catch(reportPlan)};
 $('logout').onclick=$('switchUser').onclick=async()=>{await signOutUser();location.reload()};
 function reportPlan(e){$('planError').textContent=e.message}
 function drawBalance(){
@@ -3009,6 +3062,8 @@ function drawBalance(){
     const box=$(tier+'Checkout');
     box.hidden=!a.billingReady || a.plan!=='free' || (!!a.monthlyId && !pending);
   }
+  plans.dataset.plan=a.plan;
+  $('planLink').textContent=a.plan==='free'?'Plans':a.plan==='pro'?'Pro':'Max';
   const name=a.plan.toUpperCase();
   $('balance').textContent=name+' · '+(a.plan==='max'?'Unlimited':a.credits+' credits'+(a.weekly==null?'':' · '+a.weekly+' wk'));
   $('who').textContent=signedUser.email;
@@ -3074,18 +3129,28 @@ async function bootAccount(){
   authInstance=sdk.getAuth(app);
   signOutUser=()=>sdk.signOut(authInstance);
   $('login').onclick=async()=>{
+    if(signedUser){location.reload();return}
+    $('login').disabled=true;
+    $('authError').textContent='Choose your account in the Google window.';
     try{
-      if(signedUser){location.reload();return}
       await sdk.signInWithPopup(authInstance,new sdk.GoogleAuthProvider());
-    }catch(err){$('authError').textContent=err.message}
+    }catch(err){
+      $('login').disabled=false;
+      $('authError').textContent=err.code==='auth/popup-blocked'?'Allow pop-ups for this site, then try again.':err.code==='auth/popup-closed-by-user'?'Sign-in cancelled. Try again when ready.':'Google sign-in failed. Please try again.';
+    }
   };
   sdk.onAuthStateChanged(authInstance,async user=>{
     if(signedUser && user?.uid!==signedUser.uid){location.reload();return}
-    $('authError').textContent='';$('login').disabled=false;
-    if(!user)return;
+    $('authError').textContent='';
+    if(!user){$('login').disabled=false;return}
     signedUser=user;
-    $('switchUser').hidden=false;$('login').textContent='Retry connection';
-    $('authError').textContent='Loading account…';
+    $('login').hidden=true;
+    $('authTitle').textContent='Welcome back';
+    $('authCopy').textContent=user.email;
+    $('authError').textContent='Opening your workspace…';
+    const slowAccount=setTimeout(()=>{
+      if(gate.open){$('authError').textContent='The server is waking up. This can take a moment.';$('switchUser').hidden=false}
+    },8000);
     try{
       await refreshAccount();
       STORAGE_KEY='mpoxel_chats:'+user.uid;activeKey='mpoxel_active:'+user.uid;
@@ -3095,10 +3160,18 @@ async function bootAccount(){
         const now=Date.now()/1000;
         if(!document.hidden && [account.ready,account.reset,account.expiresAt,account.openaiReset].some(t=>t && t<=now))refreshAccount().catch(reportPlan)
       },15000);
-    }catch(err){$('authError').textContent=err.message}
+    }catch(err){authRetry('We couldn’t load your plan. Please try again.')}finally{clearTimeout(slowAccount)}
   });
 }
-bootAccount().catch(err=>{$('authError').textContent='Could not start Firebase. '+err.message});
+function authRetry(message){
+  $('authTitle').textContent='Connection issue';
+  $('authError').textContent=message;
+  $('login').textContent='Try again';
+  $('login').disabled=false;$('login').hidden=false;
+  $('login').onclick=()=>location.reload();
+  $('switchUser').hidden=!signedUser;
+}
+bootAccount().catch(()=>authRetry('Check your internet connection and try again.'));
 
 
 </script>
