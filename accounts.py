@@ -10,17 +10,20 @@ _db = None
 class Denied(Exception):
     pass
 
+PRO_DAILY = 10
+
 def models(plan):
     result={'standard':os.getenv('MPOXEL_FREE_MODEL') or os.getenv('GEMINI_MODEL','gemini-3.5-flash-lite')}
     if plan!='free':
         result['g-little boy']='gemini-3.5-flash-lite'
-    if plan=='max':
+    if plan in ('pro','max'):
         if os.getenv('OPENAI_API_KEY','').strip():
             result['c-fat man']='openai'
         for model in os.getenv('MPOXEL_FUTURE_MODELS','').split(','):
             model=model.strip()
             if re.fullmatch(r'gemini-[a-zA-Z0-9.-]+',model):
                 result[model]=model
+                if plan=='pro': break
     return result
 
 def owner_candidate(claims):
@@ -57,6 +60,9 @@ def update(record, action, data, now, *, admin=False):
         a.update(week=week,spent=0,credits=tank or 100,ready=0,bonus=0)
     if a['ready'] and now>=a['ready']:
         a.update(credits=tank or 100,ready=0)
+    today=day.date().isoformat()
+    if plan=='pro' and a.get('openaiDay')!=today:
+        a.update(openaiDay=today,openaiUsed=0)
     allowed=models(plan)
     label=data.get('model','standard')
     receipt=None
@@ -67,6 +73,8 @@ def update(record, action, data, now, *, admin=False):
             raise Denied('Instant refill needs more than 10 weekly points.')
         a.update(credits=tank or 100,ready=0,spent=a['spent']+100)
     elif action=='refund':
+        if data.get('openaiDay')==today and a.get('openaiDay')==today:
+            a['openaiUsed']=max(0,a.get('openaiUsed',0)-1)
         if data['week']==week:
             a['spent']=max(0,a['spent']-data.get('weeklyDebit',data['regular']))
             a['bonus']+=data['extra']
@@ -75,6 +83,9 @@ def update(record, action, data, now, *, admin=False):
     elif action in COST:
         if not isinstance(label,str) or label not in allowed:
             raise Denied('Model unavailable on this plan.')
+        limited = plan=='pro' and action=='chat' and label=='c-fat man'
+        if limited and a['openaiUsed']>=PRO_DAILY:
+            raise Denied('Daily ChatGPT limit reached. Choose Gemini or wait until midnight IST.')
         cost=0 if tank is None else COST[action]
         regular=min(cost,a['credits'],max(0,cap-a['spent']) if cap is not None else cost)
         extra=cost-regular
@@ -89,12 +100,18 @@ def update(record, action, data, now, *, admin=False):
         a['bonus']-=extra
         if not a['credits'] and not a['ready']: a['ready']=now+3600
         receipt=dict(week=week,regular=hourly,weeklyDebit=regular if cap is not None else 0,extra=extra)
+        if limited:
+            a['openaiUsed']+=1
+            receipt['openaiDay']=today
         if metered:
             files = data.get("attachments")
             count = len(files) if isinstance(files, list) else 0
             receipt.update(work=work, promptChars=len(str(data.get("text","")).strip()) + 500 * count)
     remaining=None if cap is None else max(0,cap-a['spent'])/10
-    view=dict(monthlyId=a.get('monthlyId',''),monthlyTier=a.get('monthlyTier',''),
+    view=dict(openaiRemaining=max(0,PRO_DAILY-a.get('openaiUsed',0)) if plan=='pro' else None,
+              openaiReset=int((day+timedelta(days=1)).replace(hour=0,minute=0,second=0,microsecond=0).timestamp()) if plan=='pro' else None,
+              openaiLimit=PRO_DAILY if plan=='pro' else None,
+              monthlyId=a.get('monthlyId',''),monthlyTier=a.get('monthlyTier',''),
               monthlyState=a.get('monthlyState',''),monthlyChecked=a.get('monthlyChecked',0),
               plan=plan,hourlyLimit=tank,credits=a['credits'] if tank else None,bonus=a['bonus'],weekly=remaining,
               limit=None if cap is None else cap//10,reset=week+604800,ready=a['ready'],

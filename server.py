@@ -807,12 +807,7 @@ def create_order(uid, product, amount):
 
 
 def prices(plan):
-    items = {} if plan == 'max' else {'topup': 4000 if plan == 'pro' else 4900}
-    if plan == 'free':
-        items['pro'] = 299900
-    if plan != 'max':
-        items['max'] = 799900
-    return items
+    return {} if plan == 'max' else {'topup': 4000 if plan == 'pro' else 4900}
 
 
 def fulfill(db, order_id, pid, amount, paid):
@@ -838,8 +833,12 @@ def fulfill(db, order_id, pid, amount, paid):
         record, view, _ = accounts.update(old, 'account', {}, now)
         info = dict(uid=uid, orderId=order_id, kind=product, amountPaise=amount, paidAt=paid)
         if product == 'topup':
-            record['bonus'] += 50
-            info.update(credits=50, expiresAt=view['reset'])
+            # Use the server-created order price even if the plan changed during checkout.
+            credits = {4900:50, 4000:100, 2000:50}.get(amount)
+            if not credits:
+                return 'review'
+            record['bonus'] += credits
+            info.update(credits=credits, expiresAt=view['reset'])
         elif product == 'pro' and view['plan'] == 'max':
             tx.update(order, dict(status='review', paymentId=pid))
             return 'review'
@@ -960,8 +959,6 @@ def protected(environ, respond, path):
                 return _wsgi_json(respond,503,{'error':'Checkout is not configured.'})
             view,_ = accounts.transact(uid,'account',{})
             item = data.get('product')
-            if view.get('monthlyId') and item!='topup':
-                raise accounts.Denied('Cancel AutoPay before changing plans.')
             if not isinstance(item,str) or item not in prices(view['plan']):
                 return _wsgi_json(respond,400,{'error':'Refresh your plan before checkout.'})
             try:

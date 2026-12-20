@@ -1643,22 +1643,17 @@ body.work{--accent:#fff;--border:#292929;--muted:#aaa;--panel:#121212;--bg:black
 <div id="timeNote"></div><button id="refill" hidden>Refill now · −10 weekly points</button>
 <small id="billingNote" hidden>Checkout is currently unavailable.</small>
 <div id="payNotice" role="status"></div><div id="planError" role="alert"></div>
-<article>Model &nbsp; <select id="chooseModel" aria-label="AI model"></select></article>
+<article>Model &nbsp; <select id="chooseModel" aria-label="AI model"></select><div><small id="chatQuota"></small></div></article>
 <article id="monthlyPanel" hidden><b id="monthlyInfo"></b><br>
 <button type="button" id="stopMonthly">Cancel AutoPay</button></article>
-<article><b>Free · ₹0</b><br>100 hourly credits · 100 weekly points · Gemini · Chat 10–15 · WORK 20–50 hourly credits</article>
-<article><b>Mpoxel AI Pro · ₹499/month or ₹2,999/year</b><br>200 hourly credits · No weekly cap · WORK · Gemini and selected new models
+<article><b>Free · ₹0</b><br>100 hourly credits · 100 weekly points · Gemini · Image creation · ₹49 for 50 extra credits · Chat 10–15 · WORK 20–50 hourly credits</article>
+<article><b>Mpoxel AI Pro · ₹499/month</b><br>200 hourly credits · No weekly cap · WORK · Gemini, 10 ChatGPT messages per day and selected new models · Image creation · ₹40 for 100 extra credits
 <div id="proCheckout" hidden style="margin-top:12px">
-<small>Annual access lasts 365 days with no automatic renewal.</small>
-<button type="button" data-buy="pro">Pay ₹2,999 once</button>
 <div id="proMonthly"><small>Monthly AutoPay renews for up to 60 months. Cancel anytime and keep the paid term.</small>
 <button type="button" data-monthly="yes" data-buy="pro">Start AutoPay · ₹499/month</button></div>
 </div></article>
-<article><b>Mpoxel AI Max · ₹899/month or ₹7,999/year</b><br>No hourly or weekly cap · WORK · Gemini, OpenAI and all available models
+<article><b>Mpoxel AI Max · ₹899/month</b><br>No hourly or weekly cap · WORK · Gemini, ChatGPT and all available models · Unlimited image creation
 <div id="maxCheckout" hidden style="margin-top:12px">
-<small>Annual access lasts 365 days with no automatic renewal.</small>
-<small id="upgradeNote" hidden> Max replaces your current Pro term immediately.</small>
-<button type="button" data-buy="max">Pay ₹7,999 once</button>
 <div id="maxMonthly"><small>Monthly AutoPay renews for up to 60 months. Cancel anytime and keep the paid term.</small>
 <button type="button" data-monthly="yes" data-buy="max">Start AutoPay · ₹899/month</button></div>
 </div></article>
@@ -2976,11 +2971,11 @@ for(const btn of payButtons)btn.onclick=async()=>{
     await loadCheckout();
     const monthly=!!btn.dataset.monthly;
     const order=await paymentApi(monthly?'subscribe':'order',{product});
-    const shown=monthly?{pro:49900,max:89900}:{pro:299900,max:799900,topup:account.plan==='pro'?4000:4900};
+    const shown=monthly?{pro:49900,max:89900}:{topup:account.plan==='pro'?4000:4900};
     if(order.amount!==shown[product])throw Error('Price changed. Refresh your balance before paying.');
     let submitted=false;
     const widget=new window.Razorpay({...(monthly?{key:order.key,subscription_id:order.subscription_id}:order),name:'Mpoxel AI',
-      description:monthly?product.toUpperCase()+' monthly AutoPay':product==='topup'?'50 extra credits':'365 days of '+product.toUpperCase(),
+      description:monthly?product.toUpperCase()+' monthly AutoPay':(order.amount===4000?'100':'50')+' extra credits',
       prefill:{email:signedUser.email},theme:{color:'#207862'},
       handler:response=>{
         submitted=true;
@@ -3002,22 +2997,17 @@ function drawBalance(){
   const a=account;if(!a)return;
   $('billingNote').hidden=!!a.billingReady;
   const topPrice=a.plan==='pro'?40:49;
+  const packSize=a.plan==='pro'?100:50;
   $('topOffer').parentElement.hidden=a.plan==='max';
   $('buyTop').hidden=!a.billingReady || a.plan==='max';
-  $('buyTop').textContent='Buy 50 credits · ₹'+topPrice;
-  $('upgradeNote').hidden=a.plan!=='pro';
-  $('proCheckout').hidden=!a.billingReady || a.plan!=='free';
-  $('maxCheckout').hidden=!a.billingReady || !['free','pro'].includes(a.plan);
+  $('buyTop').textContent='Buy '+packSize+' credits · ₹'+topPrice;
   $('monthlyPanel').hidden=!a.monthlyId;
   $('monthlyInfo').textContent=(a.monthlyTier||'').toUpperCase()+' monthly AutoPay · '+a.monthlyState;
   $('stopMonthly').textContent=a.monthlyState==='created'?'Discard pending checkout':'Cancel AutoPay';
   for(const tier of ['pro','max']){
     const pending=a.monthlyId && a.monthlyState==='created' && a.monthlyTier===tier;
     const box=$(tier+'Checkout');
-    if(a.monthlyId)box.hidden=!pending;
-    box.querySelector('button').hidden=!!a.monthlyId;
-    box.querySelector('button').style.display=a.monthlyId?'none':'block';
-    $(tier+'Monthly').hidden=a.plan!=='free';
+    box.hidden=!a.billingReady || a.plan!=='free' || (!!a.monthlyId && !pending);
   }
   const name=a.plan.toUpperCase();
   $('balance').textContent=name+' · '+(a.plan==='max'?'Unlimited':a.credits+' credits'+(a.weekly==null?'':' · '+a.weekly+' wk'));
@@ -3033,10 +3023,11 @@ function drawBalance(){
   const time=t=>new Date(t*1000).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'medium',timeStyle:'short'})+' IST';
   $('timeNote').textContent=[a.ready?'Refill '+time(a.ready):'',a.plan==='max'?'':'Reset '+time(a.reset),a.expiresAt?'Paid through '+time(a.expiresAt):''].filter(Boolean).join(' · ');
   $('refill').hidden=!(a.ready && a.weekly>10);
-  $('topOffer').textContent=a.plan==='max'?'Unlimited credits':(a.weekly===0?'Weekly limit reached. ':'')+'50 extra credits · ₹'+topPrice+' · expire at weekly reset';
+  $('topOffer').textContent=a.plan==='max'?'Unlimited credits':(a.weekly===0?'Weekly limit reached. ':'')+packSize+' extra credits · ₹'+topPrice+' · expire at weekly reset';
+  $('chatQuota').textContent=a.plan==='pro'?'ChatGPT · '+a.openaiRemaining+' of '+a.openaiLimit+' left today · Resets at midnight IST':'';
   const select=$('chooseModel'),prev=select.value;
-  select.replaceChildren(...a.models.map(x=>new Option(x==='standard'?'Standard':x,x)));
-  if(a.plan==='max' && !a.models.includes('c-fat man')){
+  select.replaceChildren(...a.models.map(x=>new Option(x==='standard'?'Standard':x==='c-fat man'?'c-fat man · ChatGPT':x,x)));
+  if(a.plan!=='free' && !a.models.includes('c-fat man')){
     const pending=new Option('c-fat man · unavailable','');
     pending.disabled=true;
     select.add(pending);
@@ -3102,7 +3093,7 @@ async function bootAccount(){
       gate.close();startMpoxel().catch(recoverMpoxelStartup);
       setInterval(()=>{
         const now=Date.now()/1000;
-        if(!document.hidden && [account.ready,account.reset,account.expiresAt].some(t=>t && t<=now))refreshAccount().catch(reportPlan)
+        if(!document.hidden && [account.ready,account.reset,account.expiresAt,account.openaiReset].some(t=>t && t<=now))refreshAccount().catch(reportPlan)
       },15000);
     }catch(err){$('authError').textContent=err.message}
   });
