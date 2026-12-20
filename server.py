@@ -780,6 +780,7 @@ def _wsgi_image_generation(environ, start_response):
 
 
 import accounts
+import monthly
 
 # Enable only on a live merchant account reserving both exact prices for Mpoxel.
 def billing_ready():
@@ -806,7 +807,7 @@ def create_order(uid, product, amount):
 
 
 def prices(plan):
-    items = {'topup': 2000 if plan == 'max' else 4900}
+    items = {} if plan == 'max' else {'topup': 4000 if plan == 'pro' else 4900}
     if plan == 'free':
         items['pro'] = 299900
     if plan != 'max':
@@ -845,7 +846,7 @@ def fulfill(db, order_id, pid, amount, paid):
         else:
             start = record['expiresAt'] if view['plan'] == product else now
             expiry = start + 365 * 86400
-            record.update(plan=product, expiresAt=expiry)
+            record.update(plan=product, expiresAt=expiry, paidBy='annual')
             info.update(expiresAt=expiry)
         tx.create(receipt, info)
         tx.update(order, dict(status='paid', paymentId=pid))
@@ -871,6 +872,15 @@ def razorpay_webhook(env, respond):
         if not sig.isascii() or not hmac.compare_digest(expected, sig):
             return result(401, 'invalid signature')
         event = json.loads(raw)
+        if str(event.get('event','')).startswith('subscription.'):
+            sid = event['payload']['subscription']['entity']['id']
+            try:
+                monthly.sync(accounts.database(),sid)
+                return result(200,'synced')
+            except accounts.Denied:
+                return result(200,'unmatched')
+            except Exception:
+                return result(503,'retry')
         if event.get('event') != 'payment.captured':
             return result(200, 'ignored')
         p = event['payload']['payment']['entity']
@@ -897,7 +907,7 @@ def razorpay_webhook(env, respond):
 
 def protected(environ, respond, path):
     action=path[5:]
-    if action not in (*accounts.COST,'account','refill','order','order-status'):
+    if action not in (*accounts.COST,'account','refill','order','order-status','subscribe','subscription-status','cancel-subscription'):
         return _wsgi_json(respond,404,{'error':'Unknown endpoint'})
     try:
         uid=accounts.identity(environ.get('HTTP_AUTHORIZATION',''))
@@ -910,6 +920,32 @@ def protected(environ, respond, path):
     except (ValueError,OverflowError) as err:
         return _wsgi_json(respond,400,{'error':str(err)})
     try:
+        if action in ('subscribe','subscription-status','cancel-subscription'):
+            if not billing_ready():
+                return _wsgi_json(respond,503,{'error':'Billing unavailable.'})
+            current,_ = accounts.transact(uid,'account',{})
+            db = accounts.database()
+            sid = current.get('monthlyId')
+            try:
+                if action == 'subscribe':
+                    tier = data.get('product')
+                    if tier not in ('pro','max') or current['plan']!='free':
+                        raise accounts.Denied('Monthly checkout requires a Free account.')
+                    if sid:
+                        if current['monthlyTier']!=tier or monthly.sync(db,sid,uid[0])!='created':
+                            raise accounts.Denied('Manage your existing subscription first.')
+                        order = monthly.checkout(sid,tier)
+                    else:
+                        order = monthly.begin(db,uid[0],tier)
+                    return _wsgi_json(respond,200,order)
+                if not sid or data.get('subscription_id')!=sid:
+                    raise accounts.Denied('Refresh your plan before continuing.')
+                state = monthly.sync(db,sid,uid[0],action=='cancel-subscription')
+                return _wsgi_json(respond,200,dict(status=state))
+            except accounts.Denied:
+                raise
+            except Exception:
+                return _wsgi_json(respond,502,{'error':'Razorpay could not confirm this action. Refresh your plan before retrying.'})
         if action == 'order-status':
             import re
             oid = data.get('order_id')
@@ -924,6 +960,8 @@ def protected(environ, respond, path):
                 return _wsgi_json(respond,503,{'error':'Checkout is not configured.'})
             view,_ = accounts.transact(uid,'account',{})
             item = data.get('product')
+            if view.get('monthlyId') and item!='topup':
+                raise accounts.Denied('Cancel AutoPay before changing plans.')
             if not isinstance(item,str) or item not in prices(view['plan']):
                 return _wsgi_json(respond,400,{'error':'Refresh your plan before checkout.'})
             try:
@@ -936,6 +974,12 @@ def protected(environ, respond, path):
         return _wsgi_json(respond,403,{'error':str(err)})
     except Exception:
         return _wsgi_json(respond,503,{'error':'Account database unavailable.'})
+    if action=='account' and view.get('monthlyId') and view['plan']=='free' and time.time()-view['monthlyChecked']>60:
+        try:
+            monthly.sync(accounts.database(),view['monthlyId'],uid[0])
+            view,_ = accounts.transact(uid,'account',{})
+        except Exception:
+            pass
     view["billingReady"] = billing_ready()
     if not receipt: return _wsgi_json(respond,200,view)
     environ['mpoxel.body']=data

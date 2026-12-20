@@ -2,7 +2,7 @@
 import os, json, time, threading, re
 from datetime import datetime, timedelta, timezone
 IST = timezone(timedelta(hours=5, minutes=30))
-LIMIT = {'free':1000,'pro':2000,'max':None}  # tenths of a weekly point
+LIMIT = {'free':1000,'pro':None,'max':None}  # tenths of a weekly point
 COST = {'chat':1, 'image-prompt':1, 'generate-image':4}
 _lock = threading.Lock()
 _db = None
@@ -46,11 +46,17 @@ def update(record, action, data, now, *, admin=False):
     if admin:
         plan='max'
     cap=LIMIT[plan]
+    tank={'free':100,'pro':200,'max':None}[plan]
     a={'credits':100,'spent':0,'week':week,'ready':0,'bonus':0,**record}
+    if a.get('tankPlan','free') != plan:
+        # Existing Pro users keep past consumption and gain the extra capacity.
+        previous = a.get('tankPlan')
+        a.update(credits=(min(200,a['credits']+100) if plan=='pro' and previous is None else tank or 100), ready=0)
+    a['tankPlan']=plan
     if a['week']!=week:
-        a.update(week=week,spent=0,credits=100,ready=0,bonus=0)
+        a.update(week=week,spent=0,credits=tank or 100,ready=0,bonus=0)
     if a['ready'] and now>=a['ready']:
-        a.update(credits=100,ready=0)
+        a.update(credits=tank or 100,ready=0)
     allowed=models(plan)
     label=data.get('model','standard')
     receipt=None
@@ -59,17 +65,17 @@ def update(record, action, data, now, *, admin=False):
             raise Denied('Instant refill is available only when the tank is empty.')
         if cap is None or cap-a['spent']<=100:
             raise Denied('Instant refill needs more than 10 weekly points.')
-        a.update(credits=100,ready=0,spent=a['spent']+100)
+        a.update(credits=tank or 100,ready=0,spent=a['spent']+100)
     elif action=='refund':
         if data['week']==week:
             a['spent']=max(0,a['spent']-data.get('weeklyDebit',data['regular']))
             a['bonus']+=data['extra']
-            a['credits']=min(100,a['credits']+data['regular'])
+            a['credits']=min(tank or 100,a['credits']+data['regular'])
             if a['credits']: a['ready']=0
     elif action in COST:
         if not isinstance(label,str) or label not in allowed:
             raise Denied('Model unavailable on this plan.')
-        cost=COST[action]
+        cost=0 if tank is None else COST[action]
         regular=min(cost,a['credits'],max(0,cap-a['spent']) if cap is not None else cost)
         extra=cost-regular
         if extra>a['bonus']:
@@ -79,16 +85,18 @@ def update(record, action, data, now, *, admin=False):
         work = data.get('work') is True
         hourly = min(a['credits'], 50 if work else 15) if metered else regular
         a['credits']-=hourly
-        a['spent']+=regular
+        if cap is not None: a['spent']+=regular
         a['bonus']-=extra
         if not a['credits'] and not a['ready']: a['ready']=now+3600
-        receipt=dict(week=week,regular=hourly,weeklyDebit=regular,extra=extra)
+        receipt=dict(week=week,regular=hourly,weeklyDebit=regular if cap is not None else 0,extra=extra)
         if metered:
             files = data.get("attachments")
             count = len(files) if isinstance(files, list) else 0
             receipt.update(work=work, promptChars=len(str(data.get("text","")).strip()) + 500 * count)
     remaining=None if cap is None else max(0,cap-a['spent'])/10
-    view=dict(plan=plan,credits=a['credits'],bonus=a['bonus'],weekly=remaining,
+    view=dict(monthlyId=a.get('monthlyId',''),monthlyTier=a.get('monthlyTier',''),
+              monthlyState=a.get('monthlyState',''),monthlyChecked=a.get('monthlyChecked',0),
+              plan=plan,hourlyLimit=tank,credits=a['credits'] if tank else None,bonus=a['bonus'],weekly=remaining,
               limit=None if cap is None else cap//10,reset=week+604800,ready=a['ready'],
               admin=admin,expiresAt=a.get('expiresAt',0) if plan!='free' and not admin else 0,models=list(allowed))
     return a,view,receipt
