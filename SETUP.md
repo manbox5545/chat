@@ -1,6 +1,28 @@
 # Mpoxel AI accounts
 
-This build adds Google login, account limits and server-side plan enforcement. It does not process payments, create subscriptions, renew plans or sell top-ups. Prices are informational. New users receive Free. The account panel opens from the credit balance under WORK.
+Mpoxel Chat and Iris share Google sign-in, a Python API and Razorpay. They have separate balances and subscriptions. New users start on Free. Open the account panel from the Chat credit balance or from the plan button in Iris.
+
+## Iris rollout
+
+1. Use the same Firebase project for the website and API. Apply the rules in `firestore.rules` to protect `irisAccounts`, `mpoxelSubscriptions`, `mpoxelPrivate` and `mpoxelAccounts`. Remove overlapping client grants. Verify the site origin is authorized in Firebase and in `MPOXEL_ALLOWED_ORIGINS`.
+2. On Render, reuse the existing server secrets `FIREBASE_ADMIN_JSON`, `GEMINI_API_KEY`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` and `RAZORPAY_WEBHOOK_SECRET`. Set `OPENAI_API_KEY` for ChatGPT and optionally `OPENAI_MODEL` (default `gpt-4.1-mini`). Keep secrets off the Pages site. The checkout button requires all three Razorpay variables. The ChatGPT option requires the OpenAI key. Verify each enabled model supports JSON output on your provider account before offering paid access.
+3. Enable Subscriptions for the merchant. Keep the current signed webhook at `/api/razorpay/webhook` on the API host. Retain `payment.captured` for existing Chat orders. Enable `subscription.authenticated`, `subscription.activated`, `subscription.charged`, `subscription.pending`, `subscription.halted`, `subscription.paused`, `subscription.resumed`, `subscription.cancelled` and `subscription.completed`. Use the matching webhook secret for the environment. The API creates separate monthly plan IDs on first use.
+4. Stage the Python API before publishing the frontend. Open `?iris` on the Chat site. The existing `index.html` contains both views and switches between them on page load. This keeps the same sign-in origin. If the API host changes, update `API_BASE_URL` in `index.html`. The Pages workflow runs on pushes to main.
+5. Use an isolated Firebase project and Razorpay test credentials for a staging checkout. Update the Firebase browser config, API host and server project ID in `accounts.py` on staging. Check Google sign-in, Free lockout, declined and resumed checkout, trial activation, repeated webhooks, first payment, renewal failures, cancellation and expiry. Verify that Chat balances are unchanged. Check the first debit date and amount in Checkout. Confirm the signed webhook can reach the API before using live credentials. Do not reuse test accounts or subscriptions in production.
+
+### Iris plans
+
+| Tier | Allowance | Models | Tools |
+| --- | --- | --- | --- |
+| Free | First 30 successful replies per account | Gemini 3.5 Flash Lite | Talk with English or Hindi voice |
+| Student · ₹99/month | 50 per rolling hour | Free models plus Gemini 3.6 Flash and ChatGPT | Talk, Hinglish voice, memory, editable notes, MCQ and Q&A |
+| Pro · ₹199/month | 100 per rolling hour | Student models plus Gemini Helium and approved `MPOXEL_FUTURE_MODELS` | Student tools plus research, market analysis and customer records |
+
+One seven-day trial is available per Firebase UID across both Iris plans. Authorizing AutoPay unlocks trial access. The first recurring charge is scheduled seven days after checkout creation. A returning subscriber pays on activation. Subscriptions allow up to 60 monthly payments. Cancelling stops renewals and preserves the already granted period. A new plan can start after the existing term ends. Free usage never resets on downgrade. A failed model request releases its reservation. An abandoned server reservation expires after three minutes.
+
+Conversation context includes the latest six turns in the open tool. When paid memory is enabled, up to 12 recent text exchanges are also stored in Firestore. Users can pause or clear memory. Customer conversations are excluded from saved memory. Pro stores up to 200 contacts per account. A follow-up draft inserts selected details into the message field for review. It does not send customers messages. Notebook, quizzes and Q&A are stored in this browser under the user's UID. Clear local data before sharing a device.
+
+Research and Market analysis send the question and sometimes the topic to DuckDuckGo for public search snippets. Search can be unavailable. Iris displays a notice when no references are returned. Text and any attached Talk camera frame go to the selected AI provider. Browser speech services may process audio online.
 
 ## Connect the services
 
