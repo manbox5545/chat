@@ -82,6 +82,8 @@ def reserve(db, uid, data, rid, *, owner=False):
             raise accounts.Denied('Choose a model and voice language included in your plan.')
         if data['tool'] not in view['tools']:
             raise accounts.Denied('This tool requires another Iris plan.')
+        if data['tool'] != 'talk' and data['model'] != LITE:
+            raise accounts.Denied('Iris Workspace uses Gemini 3.5 Flash Lite.')
         if not view['remaining']:
             raise accounts.Denied('No free chats left. Choose a plan to continue.' if view['plan']=='free'
                                   else 'Hourly chat limit reached. See your plan for the next available chat.')
