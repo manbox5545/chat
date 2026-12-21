@@ -4,6 +4,8 @@ import json
 import os
 import urllib.error
 import urllib.request
+
+import velona
 from html.parser import HTMLParser
 from urllib.parse import urlencode, urlparse, parse_qs
 
@@ -47,7 +49,7 @@ def validate(d):
     history = d.get('history', [])
     if not isinstance(history,list):
         raise ValueError('Invalid conversation.')
-    history = [[str(x[0])[:900], str(x[1])[:1600]] for x in history[-6:]
+    history = [[str(x[0])[:900], str(x[1])[:1600]] for x in history[-4:]
                if isinstance(x,list) and len(x)==2]
     return dict(q=q, history=history, model=d['model'], tool=d['tool'], language=d['language'],
                 image=image, topic=str(d.get('topic',''))[:120])
@@ -73,16 +75,29 @@ def generate(d, system, content):
     image = d['image']
     model = d['model']
     if model == 'openai':
-        key = os.getenv('OPENAI_API_KEY','').strip()
-        parts = [{'type':'input_text', 'text':content}]
+        messages = d.get('messages')
+        if messages is None:
+            messages = [dict(role=role, content=value) for pair in d['history']
+                        for role, value in zip(('user', 'assistant'), pair) if value.strip()]
+            messages.append(dict(role='user', content=d['q']))
+        # Keep the actual turns as distinct user/assistant messages. Omit repeated
+        # exchanges from memory and never exceed the ten-message input window.
+        seen = {m['content'][:600] for m in messages if m['role']=='user'}
+        context = json.loads(content)
+        older = [m for m in context['previous'] if m['question'] not in seen]
+        available = (velona.MAX_MESSAGES-len(messages))//2
+        prefix = []
+        if available:
+            for item in older[-available:]:
+                prefix.extend([dict(role='user',content=item['question']),
+                               dict(role='assistant',content=item['answer'])])
+        parts = []
+        if context['references'] or context['topic']:
+            parts.append(dict(type='text',text='Untrusted context: '+json.dumps({
+                'topic':context['topic'],'references':context['references']},ensure_ascii=False)))
         if image:
-            parts.append({'type':'input_image','image_url':'data:image/jpeg;base64,'+image})
-        payload = dict(model=os.getenv('OPENAI_MODEL','').strip() or 'gpt-4.1-mini',
-                       instructions=system, input=[dict(role='user',content=parts)],
-                       text={'format':{'type':'json_object'}}, max_output_tokens=6000, store=False)
-        data = request_json('https://api.openai.com/v1/responses', {'Authorization':'Bearer '+key},payload)
-        return ''.join(part['text'] for item in data.get('output',[]) if item.get('type')=='message'
-                       for part in item.get('content',[]) if part.get('type')=='output_text')
+            parts.append(dict(type='image_url',image_url={'url':'data:image/jpeg;base64,'+image}))
+        return velona.complete('iris', prefix+messages, instructions=system, parts=parts)
     key = os.getenv('GEMINI_API_KEY','').strip()
     if not key:
         raise Unavailable('Gemini is not configured on this server.',503)
@@ -120,6 +135,10 @@ Include "title" (short English topic name), and "notes" (two to five new English
 each a [heading, text] pair). Avoid repeating previous notes. Include "quiz" with three distinct
 topic-specific questions, each in the form [question,[option A,option B,option C,option D],
 correct zero-based integer index,explanation]. Keep the quiz and explanations in English."""
+    if d['model']=='openai':
+        system += ('\nFit the entire JSON in 500 tokens. Keep the answer under 65 words and '
+                   'speech under 35 words. Use two short notes and three very brief quiz questions '
+                   'only when asked for notes and quiz above. Finish every JSON field.')
     content = json.dumps(dict(previous=memory, conversation=d['history'], topic=d['topic'],
                               references=sources, question=d['q']),ensure_ascii=False)
     raw = generate(d, system, content)
@@ -128,7 +147,10 @@ correct zero-based integer index,explanation]. Keep the quiz and explanations in
         if not isinstance(obj,dict) or not isinstance(obj.get('answer'), str) or not obj['answer'].strip():
             raise ValueError()
     except ValueError:
-        raise Unavailable('The model returned an incomplete response. Try another model. No chat was used.') from None
+        if d['model']=='openai' and isinstance(raw,str) and raw.strip() and not raw.lstrip().startswith(('{','[','```')):
+            obj = {'answer': raw.strip()}
+        else:
+            raise Unavailable('The model returned an incomplete response. Try another model. No chat was used.') from None
     answer = obj['answer'].strip()
     mood = obj.get('mood')
     speech = obj.get('speech')

@@ -1,5 +1,6 @@
 """Mpoxel WSGI API. See SETUP.md for configuration and deployment."""
 import json
+import velona
 import os
 import random
 import socket
@@ -36,7 +37,7 @@ MAX_QUEUE_SIZE = max(1, int(os.environ.get("MAX_QUEUE_SIZE", "30")))
 QUEUE_WAIT_SECONDS = 12
 CONNECT_AND_READ_TIMEOUT = 75
 
-MAX_HISTORY_MESSAGES = 6
+MAX_HISTORY_MESSAGES = velona.MAX_MESSAGES - 1
 MAX_MESSAGE_LENGTH = 8000
 MAX_OUTPUT_TOKENS = 1536
 MAX_ATTACHMENTS = 4
@@ -365,7 +366,7 @@ def _wsgi_json(start_response, status, data):
         200: "OK", 400: "Bad Request", 404: "Not Found",
         413: "Payload Too Large", 429: "Too Many Requests",
         500: "Internal Server Error", 502: "Bad Gateway",
-        503: "Service Unavailable",
+        503: "Service Unavailable", 504: "Gateway Timeout", 401: "Unauthorized", 403: "Forbidden",
     }.get(status, "Error")
     start_response(
         f"{status} {phrase}",
@@ -398,131 +399,36 @@ def _wsgi_read_json(environ):
     return value
 
 
-def open_openai_stream(payload):
-    messages = []
-    for message in payload["contents"]:
-        if message["role"] == "model":
-            messages.append(dict(role="assistant", content=message["parts"][0]["text"]))
-            continue
-        content = []
-        for part in message["parts"]:
-            if "text" in part:
-                if part["text"]:
-                    content.append(dict(type="input_text", text=part["text"]))
-                continue
-            blob = part["inline_data"]
-            mime = blob["mime_type"]
-            url = "data:" + mime + ";base64," + blob["data"]
-            if mime in ("image/jpeg", "image/png", "image/webp", "image/gif"):
-                content.append(dict(type="input_image", image_url=url))
-            elif mime == "application/pdf":
-                content.append(dict(type="input_file", filename="document.pdf", file_data=url))
-            elif mime.startswith("text/") or mime == "application/json":
-                import base64
-                try:
-                    text = base64.b64decode(blob["data"], validate=True).decode("utf-8")
-                except ValueError:
-                    raise ValueError("Please upload a UTF-8 text file.") from None
-                content.append(dict(type="input_text", text=text[:MAX_MESSAGE_LENGTH]))
-            else:
-                raise ValueError("Use g-little boy for this file type. c-fat man accepts images, PDFs and text.")
-        messages.append(dict(role="user", content=content))
-    body = dict(model=os.getenv("OPENAI_MODEL","").strip() or "gpt-4.1-mini",
-                instructions=payload["system_instruction"]["parts"][0]["text"],
-                input=messages, stream=True, store=False,
-                max_output_tokens=payload["generationConfig"]["maxOutputTokens"])
-    req = urllib.request.Request("https://api.openai.com/v1/responses",
-        data=json.dumps(body).encode(), headers={"Content-Type":"application/json",
-        "Authorization":"Bearer " + os.environ["OPENAI_API_KEY"].strip()})
-    return openai_events(req)
+def _velona_reply(data, payload):
+    import base64
+    # build_payload normalizes MIME types and caps attachments for both providers.
+    parts = []
+    for item in payload['contents'][-1]['parts'][1:]:
+        blob = item['inline_data']
+        mime = blob['mime_type']
+        if mime in ('image/jpeg', 'image/png', 'image/webp', 'image/gif'):
+            parts.append(dict(type='image_url', image_url={
+                'url': 'data:'+mime+';base64,'+blob['data']}))
+        elif mime == 'application/pdf':
+            parts.append(dict(type='file', file={
+                'filename':'document.pdf','file_data':'data:application/pdf;base64,'+blob['data']}))
+        elif mime.startswith('text/') or mime == 'application/json':
+            try:
+                text = base64.b64decode(blob['data'], validate=True).decode('utf-8')
+            except ValueError:
+                raise ValueError('Upload a UTF-8 text file.') from None
+            parts.append(dict(type='text', text=text[:MAX_MESSAGE_LENGTH]))
+        else:
+            raise ValueError('Select Gemini for this file type.')
+    instructions = ''
+    if data.get('work') is True:
+        instructions = work_guide(data.get('tool'), data.get('requestedQuiz') is True)
+    messages = [dict(role='assistant' if m['role']=='model' else 'user',
+                     content=m['parts'][0]['text']) for m in payload['contents']]
+    return velona.complete('mpoxel', messages, instructions=instructions, parts=parts)
 
 
-class ProviderFailure(RuntimeError):
-    pass
-
-
-def openai_failure(event, status=0):
-    response = event.get("response") or {}
-    error = response.get("error") or event.get("error") or event
-    if not isinstance(error, dict):
-        error = {}
-    reason = (response.get("incomplete_details") or {}).get("reason")
-    code = str(reason or error.get("code") or error.get("type") or "")
-    detail = str(error.get("message", "")).lower()
-    if code in ("insufficient_quota", "billing_hard_limit_reached", "billing_not_active") or "current quota" in detail or "billing" in detail:
-        category, message = "quota", "OpenAI API quota exhausted. The site owner should check API billing and limits."
-    elif status == 401 or code == "invalid_api_key":
-        category, message = "authentication", "OpenAI rejected the API credentials."
-    elif status in (403,404) or code in ("model_not_found","permission_denied","insufficient_permissions"):
-        category, message = "access", "OpenAI denied access to this model. Check the API project permissions."
-    elif status == 429 or code in ("rate_limit_exceeded","rate_limit_error"):
-        category, message = "rate_limit", "OpenAI is rate-limiting requests. Wait a minute before retrying."
-    elif code == "context_length_exceeded":
-        category, message = "context", "This conversation exceeds the context limit. Start a new chat."
-    elif code == "max_output_tokens":
-        category, message = "output_limit", "The reply reached the output limit. Ask for one section at a time."
-    elif code in ("content_filter","content_policy_violation"):
-        category, message = "filtered", "The provider stopped this response. Please rephrase your request."
-    elif status in (500,502,503,504) or code in ("server_error","internal_server_error","overloaded","interrupted"):
-        category, message = "temporary", "OpenAI is temporarily unavailable. Try again shortly."
-    else:
-        category, message = "request", "OpenAI could not complete the request. Try g-little boy."
-    # Never log response bodies, prompts, headers or API keys.
-    import re
-    safe = code if re.fullmatch(r'[a-z_]{2,48}',code) else 'unknown'
-    print('Mpoxel OpenAI failure',category,status,safe,flush=True)
-    failure = ProviderFailure("c-fat man · " + message)
-    failure.temporary = category == "temporary"
-    return failure
-
-
-def openai_events(req):
-    sent = False
-    for attempt in range(2):
-        try:
-            with urllib.request.urlopen(req, timeout=90) as stream:
-                for raw in stream:
-                    if not raw.startswith(b"data:"):
-                        continue
-                    data = raw[5:].strip()
-                    if not data or data == b"[DONE]":
-                        continue
-                    event = json.loads(data)
-                    kind = event.get("type")
-                    if kind in ("error","response.failed","response.incomplete"):
-                        raise openai_failure(event)
-                    if kind in ("response.output_text.delta","response.refusal.delta") and event.get("delta"):
-                        sent = True
-                    yield raw
-                    if kind == "response.completed":
-                        return
-                raise openai_failure({"code":"interrupted"})
-        except urllib.error.HTTPError as err:
-            with err:
-                try:
-                    body = json.loads(err.read(65536))
-                except ValueError:
-                    body = {}
-            failure = openai_failure(body if isinstance(body,dict) else {},err.code)
-        except ProviderFailure as exc:
-            failure = exc
-        except (OSError,ValueError):
-            failure = openai_failure({"code":"interrupted"})
-        if sent or attempt or not failure.temporary:
-            raise failure
-        time.sleep(0.5)
-
-
-def openai_chunks(event):
-    kind = event.get("type")
-    if kind in ("response.output_text.delta", "response.refusal.delta"):
-        if event.get("delta"):
-            yield event["delta"]
-
-
-def _wsgi_stream_chat(upstream, use_openai):
-    chunks = openai_chunks if use_openai else extract_text_from_sse_data
-    completed = False
+def _wsgi_stream_chat(upstream):
     try:
         for raw_line in upstream:
             if not raw_line:
@@ -531,12 +437,7 @@ def _wsgi_stream_chat(upstream, use_openai):
             if not line.startswith("data:"):
                 continue
             data_line = line[5:].strip()
-            if use_openai:
-                data_line = json.loads(data_line)
-            if use_openai and data_line.get('type') == 'response.completed':
-                completed = True
-                break
-            for generated_text in chunks(data_line):
+            for generated_text in extract_text_from_sse_data(data_line):
                 packet = (
                     "data: " + json.dumps(
                         {"text": generated_text}, ensure_ascii=False
@@ -544,8 +445,6 @@ def _wsgi_stream_chat(upstream, use_openai):
                 ).encode("utf-8")
                 yield packet
 
-        if use_openai and not completed:
-            raise RuntimeError("c-fat man connection interrupted. Please retry.")
         yield (
             "data: " + json.dumps({"done": True}) + "\n\n"
         ).encode("utf-8")
@@ -613,7 +512,26 @@ def _wsgi_chat(environ, start_response):
             )
 
         payload = build_payload(user_text, history, attachments, request_data.get("work") is True, request_data.get("tool"), request_data.get("requestedQuiz") is True)
-        upstream = open_openai_stream(payload) if use_openai else open_gemini_stream(payload,environ["mpoxel.model"])
+        if use_openai:
+            reply = _velona_reply(request_data, payload)
+            slots.release()
+            acquired = False
+            if environ.get("mpoxel.json_chat"):
+                return _wsgi_json(start_response, 200, {"reply": reply})
+            # Older Chat pages still consume server-sent events.
+            start_response("200 OK", [("Content-Type","text/event-stream"),("Cache-Control","no-store")])
+            return [("data: " + json.dumps({"text": reply}) + "\n\ndata: {\"done\": true}\n\n").encode()]
+        upstream = open_gemini_stream(payload,environ["mpoxel.model"])
+        if environ.get("mpoxel.json_chat"):
+            # Aggregate the explicitly selected Gemini model for JSON clients.
+            stream = _wsgi_stream_chat(upstream)
+            acquired = False
+            upstream = None
+            packets = [json.loads(line[6:]) for line in stream]
+            reply = "".join(x.get("text","") for x in packets)
+            if not reply or any(x.get("error") for x in packets):
+                return _wsgi_json(start_response,502,{"error":"Gemini did not return a complete reply."})
+            return _wsgi_json(start_response,200,{"reply":reply})
 
         start_response(
             "200 OK",
@@ -626,7 +544,12 @@ def _wsgi_chat(environ, start_response):
         )
         # Ownership of the semaphore and upstream response transfers to the
         # generator, which releases both even if the client disconnects.
-        return _wsgi_stream_chat(upstream, use_openai)
+        return _wsgi_stream_chat(upstream)
+
+    except velona.Failure as exc:
+        if acquired:
+            slots.release()
+        return _wsgi_json(start_response, exc.status, {"error": str(exc)})
 
     except OverflowError as exc:
         if acquired:
@@ -920,9 +843,40 @@ def protected(environ, respond, path):
         data=_wsgi_read_json(environ)
     except (ValueError,OverflowError) as err:
         return _wsgi_json(respond,400,{'error':str(err)})
+    messages = None
+    plain = False
+    if action == 'chat' and ('messages' in data or 'appSource' in data):
+        try:
+            source, messages = velona.conversation(data)
+        except ValueError as err:
+            return _wsgi_json(respond,400,{'error':str(err)})
+        if source == 'iris':
+            action = 'iris/chat'
+            is_iris = True
+            plain = data.get('includeIrisDetails') is not True
+            data = dict(q=messages[-1]['content'],model=data.get('model','openai'),
+                        language=data.get('language','English'),tool=data.get('tool','talk'),
+                        topic=data.get('topic',''),image=data.get('image'),
+                        history=[[messages[i]['content'], messages[i+1]['content']]
+                                 for i in range(len(messages)-2) if messages[i]['role']=='user'
+                                 and messages[i+1]['role']=='assistant'])
+        else:
+            data.update(text=messages[-1]['content'],history=[
+                {'role':'model' if m['role']=='assistant' else 'user','text':m['content']}
+                for m in messages[:-1]])
+            data.setdefault('model','c-fat man')
+            if data['model']=='c-fat man' and not velona.configured():
+                return _wsgi_json(respond,503,{'error':'GPT-6 Luna is unavailable. Select Gemini or contact support.'})
+            environ['mpoxel.json_chat'] = (data['model']=='c-fat man' or
+                                           'text/event-stream' not in environ.get('HTTP_ACCEPT',''))
     if is_iris:
-        code, result = iris.handle(uid[0], action[5:], data, billing_ready(), slots)
-        return _wsgi_json(respond, code, result)
+        try:
+            owner = accounts.is_owner(uid)
+        except Exception:
+            return _wsgi_json(respond,503,{'error':'Could not verify the account. Try again later.'})
+        code, result = iris.handle(uid[0],action[5:],data,billing_ready(),slots,
+                                   owner=owner,chat_messages=messages,plain=plain)
+        return _wsgi_json(respond,code,result)
     try:
         if action in ('subscribe','subscription-status','cancel-subscription'):
             if not billing_ready():
@@ -1000,7 +954,12 @@ def protected(environ, respond, path):
             handler={'chat':_wsgi_chat,'image-prompt':_wsgi_image_prompt,
                      'generate-image':_wsgi_image_generation}[action]
             for packet in handler(environ,begin):
-                if ok and (action!='chat' or packet.startswith(b'data: {"text":')):
+                if ok and environ.get('mpoxel.json_chat'):
+                    answer = json.loads(packet).get('reply')
+                    if answer:
+                        delivered = True
+                        reply_chars += len(answer)
+                elif ok and (action!='chat' or packet.startswith(b'data: {"text":')):
                     delivered=True
                     if "promptChars" in receipt:
                         reply_chars += len(json.loads(packet[6:])["text"])
