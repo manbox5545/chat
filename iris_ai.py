@@ -1,7 +1,9 @@
 """Provider adapters for Iris. Credentials and system prompts live on the server."""
 import base64
 import json
+import logging
 import os
+import time
 import urllib.error
 import urllib.request
 
@@ -58,17 +60,58 @@ def validate(d):
 def request_json(url, headers, payload):
     req = urllib.request.Request(url, json.dumps(payload).encode(),
                                  {'Content-Type':'application/json', **headers})
-    try:
-        with urllib.request.urlopen(req,timeout=75) as response:
-            return json.load(response)
-    except urllib.error.HTTPError as err:
-        if err.code == 429:
-            raise Unavailable('Provider rate limit reached. Try another available model or wait a moment.',429) from None
-        if err.code in (400,403,404):
-            raise Unavailable('This model could not process the request. Choose another available model or try text only.') from None
-        raise Unavailable('The model service is unavailable. Try again shortly.') from None
-    except (ValueError, OSError):
-        raise Unavailable('No response from the model. Please try again.') from None
+    attempts = 2
+    for attempt in range(1, attempts + 1):
+        try:
+            with urllib.request.urlopen(req, timeout=35) as response:
+                data = json.load(response)
+            if not isinstance(data, dict):
+                raise ValueError('Provider response was not an object.')
+            return data
+        except urllib.error.HTTPError as err:
+            status = err.code
+            if status == 429:
+                raise Unavailable('Provider rate limit reached. Try another available model or wait a moment.',429) from None
+            if status == 400:
+                raise Unavailable('The model could not process this request. Try shorter text or remove the camera frame.') from None
+            if status in (401,403):
+                logging.getLogger(__name__).error('Iris Gemini credentials or model access rejected (HTTP %s).', status)
+                raise Unavailable('Gemini rejected the server credentials or model access. Check the server configuration.',503) from None
+            if status == 404:
+                logging.getLogger(__name__).error('Iris Gemini model endpoint returned HTTP 404.')
+                raise Unavailable('The selected Gemini model is unavailable on the server. Check its configured model ID.',503) from None
+            if status in (408,500,502,503,504):
+                if attempt < attempts:
+                    delay = 0.6
+                    retry_after = (err.headers or {}).get('Retry-After')
+                    try:
+                        delay = max(delay, min(float(retry_after), 2.0))
+                    except (TypeError, ValueError):
+                        pass
+                    logging.getLogger(__name__).warning(
+                        'Iris Gemini provider returned HTTP %s; retrying once.', status)
+                    time.sleep(delay)
+                    continue
+                logging.getLogger(__name__).error(
+                    'Iris Gemini provider remained unavailable after %s attempts (HTTP %s).',
+                    attempts, status)
+                raise Unavailable('The model service is temporarily unavailable after a retry. Try again shortly.',503) from None
+            logging.getLogger(__name__).error('Iris Gemini provider returned unexpected HTTP %s.', status)
+            raise Unavailable('The model provider returned an unexpected error. Try again shortly.',502) from None
+        except json.JSONDecodeError:
+            logging.getLogger(__name__).error('Iris Gemini provider returned invalid JSON.')
+            raise Unavailable('The model provider returned an invalid response. Please try again.',502) from None
+        except (TimeoutError, OSError) as err:
+            reason = getattr(err, 'reason', None)
+            failure = type(reason if reason is not None else err).__name__
+            if attempt < attempts:
+                logging.getLogger(__name__).warning(
+                    'Iris Gemini request failed (%s); retrying once.', failure)
+                time.sleep(0.5)
+                continue
+            logging.getLogger(__name__).error(
+                'Iris Gemini request failed after %s attempts (%s).', attempts, failure)
+            raise Unavailable('No response from the model after a retry. Please try again.',504) from None
 
 
 def generate(d, system, content):
