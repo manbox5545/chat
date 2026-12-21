@@ -51,7 +51,7 @@ def validate(d):
     history = d.get('history', [])
     if not isinstance(history,list):
         raise ValueError('Invalid conversation.')
-    history = [[str(x[0])[:900], str(x[1])[:1600]] for x in history[-4:]
+    history = [[str(x[0])[:900], str(x[1])[:1600]] for x in history[-3:]
                if isinstance(x,list) and len(x)==2]
     return dict(q=q, history=history, model=d['model'], tool=d['tool'], language=d['language'],
                 image=image, topic=str(d.get('topic',''))[:120])
@@ -193,7 +193,7 @@ correct zero-based integer index,explanation]. Keep the quiz and explanations in
         system += ('\nFit the entire JSON in 500 tokens. Keep the answer under 65 words and '
                    'speech under 35 words. Use two short notes and three very brief quiz questions '
                    'only when asked for notes and quiz above. Finish every JSON field.')
-    content = json.dumps(dict(previous=memory, conversation=d['history'], topic=d['topic'],
+    content = json.dumps(dict(previous=memory[-6:], conversation=d['history'], topic=d['topic'],
                               references=sources, question=d['q']),ensure_ascii=False)
     raw = generate(d, system, content)
     try:
