@@ -61,9 +61,13 @@ def request_json(url, headers, payload):
     req = urllib.request.Request(url, json.dumps(payload).encode(),
                                  {'Content-Type':'application/json', **headers})
     attempts = 2
+    deadline = time.monotonic() + 100.0
     for attempt in range(1, attempts + 1):
         try:
-            with urllib.request.urlopen(req, timeout=35) as response:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError()
+            with urllib.request.urlopen(req, timeout=min(75.0, remaining)) as response:
                 data = json.load(response)
             if not isinstance(data, dict):
                 raise ValueError('Provider response was not an object.')
