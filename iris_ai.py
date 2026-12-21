@@ -17,9 +17,9 @@ class Unavailable(Exception):
 
 
 LANGUAGE = {
-    'English': 'Engaging conversational Indian English.',
-    'Hindi': 'Natural everyday Hindi in Devanagari.',
-    'Hinglish': 'Casual Roman-script Hinglish, keeping English technical words.',
+    'English': 'Clear, natural Indian English in Latin script. Use an easy conversational pace and avoid an exaggerated accent.',
+    'Hindi': 'Natural everyday Hindi in Devanagari, with clear Indian pronunciation. Keep technical terms in English when that is clearer.',
+    'Hinglish': 'Natural Indian Hinglish: write Hindi phrases in Devanagari and English terms in Latin script. Keep it casual and understandable, not formal or pure Hindi.',
 }
 
 TOOLS = {
