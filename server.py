@@ -781,6 +781,7 @@ def _wsgi_image_generation(environ, start_response):
 
 import accounts
 import monthly
+import iris
 
 # Enable only on a live merchant account reserving both exact prices for Mpoxel.
 def billing_ready():
@@ -906,7 +907,8 @@ def razorpay_webhook(env, respond):
 
 def protected(environ, respond, path):
     action=path[5:]
-    if action not in (*accounts.COST,'account','refill','order','order-status','subscribe','subscription-status','cancel-subscription'):
+    is_iris = action.startswith('iris/')
+    if not is_iris and action not in (*accounts.COST,'account','refill','order','order-status','subscribe','subscription-status','cancel-subscription'):
         return _wsgi_json(respond,404,{'error':'Unknown endpoint'})
     try:
         uid=accounts.identity(environ.get('HTTP_AUTHORIZATION',''))
@@ -918,6 +920,9 @@ def protected(environ, respond, path):
         data=_wsgi_read_json(environ)
     except (ValueError,OverflowError) as err:
         return _wsgi_json(respond,400,{'error':str(err)})
+    if is_iris:
+        code, result = iris.handle(uid[0], action[5:], data, billing_ready(), slots)
+        return _wsgi_json(respond, code, result)
     try:
         if action in ('subscribe','subscription-status','cancel-subscription'):
             if not billing_ready():
