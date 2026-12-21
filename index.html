@@ -2338,7 +2338,7 @@ dialog label select,dialog label input:not([type=checkbox]),dialog label textare
     </div>
   </div>
 </div>
-<p class="footnote">Opening settings or plans mutes the mic. Browser speech services may process audio online. When the camera is on, Talk sends a snapshot with each message. Notes stay in this browser.</p>
+<p class="footnote">Opening settings or plans ends the call. Live voice (owner preview) streams mic audio to Gemini and sends small snapshots only while the camera is on. Other voice modes use browser speech services. Notes stay in this browser.</p>
 <dialog id="access" aria-labelledby="intro">
   <span class="orb"></span><h2 id="intro">Meet Iris</h2>
   <p>Type or speak in English or Hindi. Your first 30 chats are free.</p>
@@ -2351,8 +2351,8 @@ dialog label select,dialog label input:not([type=checkbox]),dialog label textare
   <h2 id="preferences">Settings</h2>
   <p id="identity"></p>
   <label><input type="checkbox" id="voice" checked> Speak replies aloud</label>
-  <label><input type="checkbox" id="bargeIn"> Hands-free interruption (headphones recommended)</label>
-  <label>Voice <select id="voiceSelect"><option value="auto">Indian voice · Auto</option></select></label>
+  <label><input type="checkbox" id="bargeIn"> Browser voice interruption (Live voice already supports interruption)</label>
+  <label>Browser voice <select id="voiceSelect"><option value="auto">Indian voice · Auto</option></select></label>
   <label><input id="lite" type="checkbox" checked> Lite mode</label>
   <label><input id="track" type="checkbox"> Track people and hands on camera</label>
   <input id="auto" type="checkbox" disabled hidden>
@@ -3964,6 +3964,179 @@ function frame(w,h){let a=document.createElement('canvas');a.width=w;a.height=h;
 function add(s,me=false){if(!me)waveAt=performance.now();let a=document.createElement('article');a.textContent=s;if(me)a.className='me';log.append(a);log.scrollTop=log.scrollHeight}
 const note=$('#note'),synth=window.speechSynthesis
 let wanted=false,talking=false,hearing=false,mood='happy',voiceWarningShown=false,request,turn='',timer,retry,fail=0,said='',spokenAt=0,voiceId=0,beat=0,speechStartedAt=0,queuedTurn='',interimText='',lastInterimAt=0
+const remoteAudio=document.createElement('audio')
+remoteAudio.autoplay=true;remoteAudio.playsInline=true;remoteAudio.hidden=true
+document.body.append(remoteAudio)
+let liveCall=null, liveClosing=Promise.resolve()
+function liveMessage(call,event){
+ if(liveCall!==call||call.channel?.readyState!=='open')throw Error('Live voice is reconnecting. Try again.')
+ call.channel.send(JSON.stringify(event))
+}
+function liveCaption(call,user,text){
+ if(!text)return
+ const side=user?'input':'output'
+ let row=call[side]
+ if(!row){
+  const node=document.createElement('article')
+  if(user)node.className='me'
+  log.append(node)
+  row=call[side]={node,text:''}
+ }
+ row.text+=String(text)
+ row.node.textContent=row.text;log.scrollTop=log.scrollHeight
+}
+function liveSettle(call){
+ const question=call.input?.text||'',answer=call.output?.text||''
+ call.input=call.output=null
+ if(!answer.trim())return
+ if(question.trim()){history.push([question,answer]);history=history.slice(-6)}
+ const sequence=++call.sequence
+ call.chain=call.chain.then(async()=>{
+  const result=await api('live-turn',{sessionId:call.sessionId,sequence,question:question.slice(0,1500),answer:answer.slice(0,8000)})
+  if(liveCall===call)renderAccount(result.account)
+ }).catch(err=>{
+  if(liveCall===call){closeLive(call);note.textContent=err.message}
+ })
+}
+function liveEvent(call,event){
+ if(liveCall!==call)return
+ const type=event.event_type
+ if(type==='output.transcript.delta'){
+  const user=event.source==='user'
+  if(user&&call.output)liveSettle(call)
+  liveCaption(call,user,event.text)
+  hearing=user;talking=!user
+  if(!user){beat=performance.now();roundLip=/[ou]$/i.test(event.text||'');waveAt=beat}
+  label()
+ }else if(type==='interaction.status_update'){
+  call.processing=['in_progress','requires_action'].includes(event.status)
+  if(['idle','completed','failed','cancelled'].includes(event.status)){
+   liveSettle(call);hearing=talking=false
+  }
+  label()
+ }else if(type==='output.interrupted'){
+  liveSettle(call);talking=false;hearing=true;label()
+ }else if(type==='interaction.requires_reconnection'||type==='error'){
+  closeLive(call)
+  note.textContent=type==='error'?'Gemini Live returned an error. Start another call or use text.':'Live connection ended. Tap Live voice to reconnect.'
+ }
+}
+function waitLive(peer){
+ return new Promise(resolve=>{
+  if(peer.iceGatheringState==='complete')return resolve()
+  const finish=()=>{clearTimeout(timer);peer.removeEventListener('icegatheringstatechange',check);resolve()}
+  const check=()=>{if(peer.iceGatheringState==='complete')finish()}
+  const timer=setTimeout(finish,4000)
+  peer.addEventListener('icegatheringstatechange',check)
+ })
+}
+function channelReady(channel){
+ return new Promise((resolve,reject)=>{
+  if(channel.readyState==='open')return resolve()
+  const cleanup=()=>{clearTimeout(timer);channel.removeEventListener('open',open);channel.removeEventListener('close',closed)}
+  const open=()=>{cleanup();resolve()}
+  const closed=()=>{cleanup();reject(Error('Live connection closed. Please retry.'))}
+  const timer=setTimeout(()=>{cleanup();reject(Error('Live connection took too long. Please retry.'))},15000)
+  channel.addEventListener('open',open);channel.addEventListener('close',closed)
+ })
+}
+function liveCamera(call){
+ // Only a small, low-rate snapshot when the existing camera is explicitly on.
+ if(liveCall!==call||!stream||!stream.getVideoTracks().some(t=>t.readyState==='live')||v.readyState<2||!c.width||document.hidden||call.channel?.bufferedAmount>65536)return
+ const w=Math.min(320,c.width),h=Math.max(1,Math.round(w*c.height/c.width))
+ const data=frame(w,h).toDataURL('image/jpeg',.42).split(',')[1]
+ liveMessage(call,{event_type:'input.video.append',mime_type:'image/jpeg',data})
+}
+function closeLive(call=liveCall){
+ if(!call)return
+ const active=liveCall===call
+ if(active){liveSettle(call);liveCall=null;wanted=false;hearing=talking=false}
+ clearTimeout(call.expiry);clearTimeout(call.disconnectTimer);clearInterval(call.frames)
+ call.abort.abort()
+ if(call.channel?.readyState==='open')try{call.channel.send(JSON.stringify({event_type:'interaction.cancel'}))}catch{}
+ try{call.channel?.close()}catch{}
+ try{call.peer?.close()}catch{}
+ call.stream?.getTracks().forEach(t=>t.stop())
+ if(active){
+  remoteAudio.pause();remoteAudio.srcObject=null
+  label()
+ }
+ if((call.sessionId||call.tokenRequest)&&!call.released){
+  call.released=true
+  liveClosing=call.chain.then(async()=>{
+   const id=call.sessionId||(await call.tokenRequest).sessionId
+   if(id)await api('live-end',{sessionId:id})
+  }).catch(()=>{})
+  if(active)liveClosing.then(()=>{if(!liveCall&&!busy)refresh().catch(()=>{})})
+ }
+}
+async function startLive(){
+ if(liveCall||busy)return
+ if(!navigator.mediaDevices?.getUserMedia||!window.RTCPeerConnection){note.textContent='Live voice requires a secure WebRTC browser such as Chrome.';return}
+ quiet();pauseRecognition()
+ const call={opening:true,processing:false,sequence:0,chain:Promise.resolve(),abort:new AbortController()}
+ liveCall=call;wanted=true;note.textContent='Connecting to Gemini Live…';sourcePanel(null);label()
+ try{
+  const audio=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:false})
+  call.stream=audio
+  if(liveCall!==call){audio.getTracks().forEach(t=>t.stop());return}
+  await liveClosing
+  if(liveCall!==call)return
+  // Do not abort the token request; if the user cancels while it is in flight,
+  // release the server lease as soon as its response arrives.
+  const data=await (call.tokenRequest=api('live-start',{language:language.value,history:history.slice(-6)}))
+  call.sessionId=data.sessionId
+  if(liveCall!==call){closeLive(call);return}
+  const peer=call.peer=new RTCPeerConnection()
+  remoteAudio.muted=!$('#voice').checked
+  peer.addTrack(audio.getAudioTracks()[0],audio)
+  audio.getAudioTracks()[0].onended=()=>{if(liveCall===call){closeLive(call);note.textContent='Microphone disconnected.'}}
+  peer.ontrack=e=>{
+   if(liveCall!==call)return
+   remoteAudio.srcObject=e.streams[0]||new MediaStream([e.track])
+   remoteAudio.play().catch(()=>{if(liveCall===call)note.textContent='Tap the page once to enable audio playback.'})
+  }
+  const channel=call.channel=peer.createDataChannel('events')
+  channel.onmessage=e=>{try{liveEvent(call,JSON.parse(e.data))}catch{}}
+  channel.onclose=()=>{if(liveCall===call&&!call.opening){closeLive(call);note.textContent='Live connection closed. Tap Live voice to reconnect.'}}
+  channel.onerror=()=>{if(liveCall===call){closeLive(call);note.textContent='Live connection error. Please reconnect.'}}
+  peer.onconnectionstatechange=()=>{
+   if(liveCall!==call)return
+   clearTimeout(call.disconnectTimer)
+   if(peer.connectionState==='failed'){closeLive(call);note.textContent='Live network connection failed. Please reconnect.'}
+   else if(peer.connectionState==='disconnected')call.disconnectTimer=setTimeout(()=>{if(liveCall===call&&peer.connectionState==='disconnected'){closeLive(call);note.textContent='Live connection lost. Please reconnect.'}},6000)
+  }
+  await peer.setLocalDescription(await peer.createOffer());await waitLive(peer)
+  if(liveCall!==call)return
+  const url='https://generativelanguage.googleapis.com/v1beta/interactions/'+encodeURIComponent(data.interactionId)+':webrtc?auth_token='+encodeURIComponent(data.authToken)
+  const response=await fetch(url,{method:'POST',signal:call.abort.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({offer_sdp:peer.localDescription.sdp})})
+  const answer=await response.json()
+  if(!response.ok||!answer.answer_sdp)throw Error('Gemini could not establish a Live audio connection. Please retry.')
+  await peer.setRemoteDescription({type:'answer',sdp:answer.answer_sdp})
+  await channelReady(channel)
+  if(liveCall!==call)return
+  call.opening=false
+  call.expiry=setTimeout(()=>{if(liveCall===call){closeLive(call);note.textContent='Live preview session ended. Start another call to continue.'}},Math.max(1000,(Number(data.seconds)||300)*1000-30000))
+  call.frames=setInterval(()=>{try{liveCamera(call)}catch{}},2000)
+  note.textContent='Live voice connected. Speak naturally; you can interrupt Iris by speaking.'
+  label()
+ }catch(err){
+  if(liveCall===call){closeLive(call);note.textContent=err.name==='NotAllowedError'?'Allow microphone access to start Live voice.':err.message||'Could not connect to Live voice.'}
+  else closeLive(call)
+ }
+}
+function liveText(q){
+ const call=liveCall
+ if(!call||call.opening)return
+ try{
+  liveCamera(call)
+  liveSettle(call)
+  liveCaption(call,true,q)
+  liveMessage(call,{event_type:'input',content:[{type:'text',text:q}]})
+  $('#q').value='';call.processing=true;label()
+ }catch(e){note.textContent=e.message}
+}
+
 const bargeIn=$('#bargeIn')
 bargeIn.checked=cache.getItem('irisBargeIn')==='true'
 bargeIn.onchange=()=>cache.setItem('irisBargeIn',String(bargeIn.checked))
@@ -4048,12 +4221,19 @@ track.onchange=()=>{
  ctx.clearRect(0,0,c.width,c.height);counts=[];update()}
 function label(){
  for(const b of [$('#send'),$('#clear'),$('#talk'),$('#study'),modelPick,language,tool,$('#plans'),$('#settings'),topics])b.disabled=busy
- $('#hush').disabled=!talking
+ $('#hush').disabled=liveCall?false:!talking
+ $('#hush').textContent=liveCall?'End call':'Stop speech'
+ if(liveCall){
+  $('#send').disabled=liveCall.opening
+  modelPick.disabled=true
+  status.textContent=liveCall.opening?'Connecting live voice…':hearing?'Listening…':talking?'Speaking · interrupt naturally':liveCall.processing?'Thinking…':'Live · listening'
+  mic.textContent='End call';mic.classList.add('on');return
+ }
 
  status.textContent=hearing?'Listening…':talking?(wanted&&!bargeIn.checked?'Speaking · tap Stop speech to interrupt':'Speaking'):busy?'Thinking…':wanted?(recognizer?'Mic on · listening':'Mic on · reconnecting'):'Ready'
- mic.textContent=wanted?'Mute':'Mic on';mic.classList.toggle('on',wanted)
+ mic.textContent=wanted?'Mute':(!studying&&account.liveVoice?'Live voice':'Mic on');mic.classList.toggle('on',wanted)
 }
-function quiet(){const wasTalking=talking;generation++;voiceId++;request?.abort();busy=talking=false;synth?.cancel();if(wasTalking){spokenAt=Date.now();scheduleListen(320)}label()}
+function quiet(){if(liveCall)closeLive();const wasTalking=talking;generation++;voiceId++;request?.abort();busy=talking=false;synth?.cancel();if(wasTalking){spokenAt=Date.now();scheduleListen(320)}label()}
 function speak(s){
  if(!$('#voice').checked)return
  if(!synth){note.textContent='Check speech support and voices in Chrome.';return}
@@ -4075,6 +4255,7 @@ function speak(s){
 }
 synth?.getVoices()
 async function ask(q){
+ if(liveCall){liveText(q);return}
  if(busy||paying||checkoutOpen||document.querySelector('dialog[open]'))return
  if(!account.remaining){
    try{await refresh()}catch(e){note.textContent=e.message;return}
@@ -4137,12 +4318,13 @@ async function ask(q){
 modelPick.onchange=()=>{if(!studying)cache.setItem('model',modelPick.value);note.textContent=''}
 language.onchange=()=>{
  cache.setItem('language',language.value)
+ if(liveCall){closeLive();note.textContent='Language updated. Tap Live voice to start a new call.';return}
  if(talking)quiet()
  if(wanted){off();mic.click()}
 }
 function resetTurn(){clearTimeout(timer);turn='';interimText='';lastInterimAt=0;hearing=false;label()}
-$('#hush').onclick=()=>{if(talking)quiet()}
-$('#voice').onchange=()=>{if(talking)quiet()}
+$('#hush').onclick=()=>{if(liveCall)closeLive();else if(talking)quiet()}
+$('#voice').onchange=()=>{if(liveCall)remoteAudio.muted=!$('#voice').checked;else if(talking)quiet()}
 voiceSelect.onchange=()=>{cache.setItem('irisVoice',voiceSelect.value)}
 $('#clear').onclick=()=>{
  if(busy)return
@@ -4157,11 +4339,12 @@ function pauseRecognition(){
 }
 function scheduleListen(delay=180){
  clearTimeout(retry)
- if(wanted&&(!talking||bargeIn.checked)&&!recognizer&&!document.querySelector('dialog[open]')){
+ if(wanted&&!liveCall&&(!talking||bargeIn.checked)&&!recognizer&&!document.querySelector('dialog[open]')){
   retry=setTimeout(listen,delay)
  }
 }
 function off(){
+ if(liveCall)closeLive();
  wanted=false;queuedTurn='';pauseRecognition();resetTurn();label()
 }
 function flushSpeech(){
@@ -4174,7 +4357,7 @@ function flushSpeech(){
  else ask(q)
 }
 function listen(){
- if(!wanted||recognizer||(talking&&!bargeIn.checked)||document.querySelector('dialog[open]'))return
+ if(!wanted||liveCall||recognizer||(talking&&!bargeIn.checked)||document.querySelector('dialog[open]'))return
  const R=window.SpeechRecognition||window.webkitSpeechRecognition
  if(!R){off();note.textContent='Speech recognition needs a supported browser, such as Chrome.';return}
  const r=recognizer=new R()
@@ -4213,6 +4396,7 @@ function listen(){
 mic.onclick=()=>{
  if(wanted)return off()
  if(!account.remaining){showPlans('Check your chat allowance to continue.');return}
+ if(!studying&&account.liveVoice){startLive();return}
  wanted=true;label();note.textContent=bargeIn.checked?'Hands-free interruption enabled. Headphones reduce echo.':'Echo protection is on. Iris resumes listening after speaking; tap Stop speech to interrupt.';listen()
 }
 window.onpagehide=()=>{off();stop()}
@@ -4363,7 +4547,7 @@ function modeChange(on){
    $('#expand').textContent='Expand'
  }
 
- quiet();resetTurn();if(on&&stream)stop();auto.checked=false;note.textContent='';sourcePanel(null)
+ off();quiet();resetTurn();if(on&&stream)stop();auto.checked=false;note.textContent='';sourcePanel(null)
  chats[+studying]=history;logs[+studying]=Array.from(log.children)
  studying=on
   const availableModels=studying?{[LITE_MODEL]:account.models[LITE_MODEL]}:account.models
@@ -4374,7 +4558,7 @@ function modeChange(on){
  $('#study').classList.toggle('selected',on);$('#talk').classList.toggle('selected',!on)
  $('#q').placeholder=on?'Ask a question about any topic…':'Ask Iris anything…'
  for(const button of [mic,$('#hush')])(on?$('#callTools'):nav).append(button)
- $('#q').value=''
+ $('#q').value='';label()
  if(on){if(!log.children.length)add('What would you like to explore? I’ll add notes as we go.');loadNotebook();showLesson(current,false);refreshQA();showTool()}
 }
 $('#study').onclick=()=>modeChange(true);$('#talk').onclick=()=>modeChange(false)

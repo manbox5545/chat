@@ -9,6 +9,7 @@ import time
 import accounts
 import monthly
 import iris_ai
+import iris_live
 import velona
 
 LIMITS = {'free': 30, 'student': 50, 'pro': 100}
@@ -51,7 +52,7 @@ def describe(a, now, owner=False):
     remaining = max(0, LIMITS[plan] - used)
     releases = [v['time']+180 for v in pending] + ([] if free else [t+3600 for t in hours])
     return dict(plan=plan, limit=LIMITS[plan], remaining=remaining,
-                chatgptReady=velona.configured(), owner=owner,
+                chatgptReady=velona.configured(), owner=owner, liveVoice=owner,
                 nextAt=min(releases) if not remaining and releases else 0,
                 trialAvailable=not owner and not a.get('trialUsed', False), trialEnd=0 if owner else a.get('trialEndsAt', 0),
                 expiresAt=a.get('expiresAt', 0), monthlyId=a.get('monthlyId', ''),
@@ -207,6 +208,12 @@ def handle(uid, action, data, ready, slots, *, owner=False, chat_messages=None, 
                 return 502, dict(error='Razorpay could not confirm this action. Refresh your plan before retrying.')
         if action in ('memory','customers','save-customer','delete-customer'):
             return 200, preferences(db,uid,action,data,owner=owner)
+        if action in ('live-start', 'live-turn', 'live-end'):
+            try:
+                return 200, iris_live.handle(db,uid,action,data,owner=owner,
+                                             transact=transact,describe=describe)
+            except iris_live.Failure as err:
+                return err.status, dict(error=str(err))
         if action != 'chat':
             return 404, dict(error='Unknown Iris action.')
         try:
