@@ -2351,6 +2351,7 @@ dialog label select,dialog label input:not([type=checkbox]),dialog label textare
   <h2 id="preferences">Settings</h2>
   <p id="identity"></p>
   <label><input type="checkbox" id="voice" checked> Speak replies aloud</label>
+  <label><input type="checkbox" id="bargeIn"> Hands-free interruption (headphones recommended)</label>
   <label>Voice <select id="voiceSelect"><option value="auto">Indian voice · Auto</option></select></label>
   <label><input id="lite" type="checkbox" checked> Lite mode</label>
   <label><input id="track" type="checkbox"> Track people and hands on camera</label>
@@ -3962,7 +3963,10 @@ function draw(results){
 function frame(w,h){let a=document.createElement('canvas');a.width=w;a.height=h;a.getContext('2d').drawImage(v,0,0,w,h);return a}
 function add(s,me=false){if(!me)waveAt=performance.now();let a=document.createElement('article');a.textContent=s;if(me)a.className='me';log.append(a);log.scrollTop=log.scrollHeight}
 const note=$('#note'),synth=window.speechSynthesis
-let wanted=false,talking=false,hearing=false,mood='happy',voiceWarningShown=false,request,turn='',timer,retry,fail=0,said='',spokenAt=0,voiceId=0,beat=0,speechStartedAt=0
+let wanted=false,talking=false,hearing=false,mood='happy',voiceWarningShown=false,request,turn='',timer,retry,fail=0,said='',spokenAt=0,voiceId=0,beat=0,speechStartedAt=0,queuedTurn='',interimText='',lastInterimAt=0
+const bargeIn=$('#bargeIn')
+bargeIn.checked=cache.getItem('irisBargeIn')==='true'
+bargeIn.onchange=()=>cache.setItem('irisBargeIn',String(bargeIn.checked))
 const voiceSelect=$('#voiceSelect')
 function voiceLocale(v){return String(v.lang||'').replace(/_/g,'-').toLowerCase()}
 function indianLocale(v,base){
@@ -3989,7 +3993,7 @@ function voiceChoices(){
 function refreshVoices(){
  const old=cache.getItem('irisVoice')||'auto',list=voiceChoices()
  voiceSelect.replaceChildren(new Option('Indian male voice · Auto','auto'))
- for(const v of list){const gender=likelyMaleVoice(v)?' · Male':'';const o=new Option(v.name+gender+' · '+v.lang,v.voiceURI);voiceSelect.append(o)}
+ for(const v of list){const gender=likelyMaleVoice(v)?' · Male':' · Preview on device';const o=new Option(v.name+gender+' · '+v.lang,v.voiceURI);voiceSelect.append(o)}
  voiceSelect.value=list.some(v=>v.voiceURI===old)?old:'auto'
 }
 refreshVoices()
@@ -4000,44 +4004,35 @@ function selectedVoice(text=''){
  if(choice&&choice!=='auto'){const exact=list.find(v=>v.voiceURI===choice);if(exact)return exact}
  const wantsHindi=language.value==='Hindi'||(language.value==='Hinglish'&&/[\u0900-\u097F]/u.test(text))
  const primary=wantsHindi?'hi':'en'
- const primaryIndia=list.filter(v=>indianLocale(v,primary))
- const otherBase=primary==='hi'?'en':'hi',otherIndia=list.filter(v=>indianLocale(v,otherBase))
- const indian=[...primaryIndia,...otherIndia]
- const maleIndian=indian.find(likelyMaleVoice)
- if(maleIndian)return maleIndian
- const namedIndia=indian.find(v=>/india|indian|hindi|swara|madhur|hemant|raveena/i.test(v.name))
- if(namedIndia)return namedIndia
- if(primaryIndia.length)return primaryIndia[0]
- if(otherIndia.length)return otherIndia[0]
  const sameLanguage=list.filter(v=>voiceLocale(v)===primary||voiceLocale(v).startsWith(primary+'-'))
- return sameLanguage.find(likelyMaleVoice)||sameLanguage[0]||null
+ const primaryIndia=sameLanguage.filter(v=>indianLocale(v,primary))
+ return primaryIndia.find(likelyMaleVoice)||null
 }
-function normalizeSpeech(text){return text.toLocaleLowerCase('en-IN').replace(/[^\p{L}\p{N}]+/gu,' ').trim()}
-function isInterruptCommand(text){return /^(?:stop|wait|hold on|listen|one sec(?:ond)?|ruko|ruk jao|ek minute|suno|sun na|bas)(?:\b|$)/i.test(normalizeSpeech(text))}
+function normalizeSpeech(text){return String(text||'').normalize('NFKC').toLocaleLowerCase('en-IN').replace(/[^\p{L}\p{M}\p{N}]+/gu,' ').trim()}
+function isInterruptCommand(text){return /^(?:stop|wait|hold on|listen|one sec(?:ond)?|ruko|ruk jao|ek minute|suno|sun na|bas|रुको|रुक जाओ|सुनो|बस|एक मिनट)(?:\s|$)/iu.test(normalizeSpeech(text))}
 function probableTtsEcho(text){
- const got=normalizeSpeech(text).split(/\s+/).filter(Boolean),spoken=normalizeSpeech(said).split(/\s+/).filter(Boolean)
- if(!got.length||!spoken.length)return false
- if(isInterruptCommand(text))return false
- let common=0
- for(const word of got)if(spoken.includes(word))common++
- return common/got.length>=.6
+ const heard=normalizeSpeech(text),spoken=normalizeSpeech(said)
+ if(!heard||!spoken)return false
+ if((' '+spoken+' ').includes(' '+heard+' '))return true
+ const got=heard.split(/\s+/),words=new Set(spoken.split(/\s+/))
+ return got.length>=2&&got.filter(word=>words.has(word)).length/got.length>=.8
 }
 function usableSpeech(item,text){
- const conf=Number(item[0]?.confidence),hasConf=Number.isFinite(conf)&&conf>0,words=normalizeSpeech(text).split(/\s+/).filter(Boolean),command=isInterruptCommand(text)
- if(!words.length)return false
+ const words=normalizeSpeech(text)
+ if(!words)return false
+ const conf=Number(item[0]?.confidence),hasConf=Number.isFinite(conf)&&conf>0
  if(talking){
-  if(Date.now()-speechStartedAt<550)return false
-  if(hasConf&&conf<.66)return false
-  if(!hasConf&&words.length<3)return false
-  if(!command&&words.length<2)return false
-  if(probableTtsEcho(text))return false
-  return true
+  if(!bargeIn.checked||probableTtsEcho(text))return false
+  if(isInterruptCommand(text))return true
+  if(Date.now()-speechStartedAt<250)return false
+  return !hasConf||conf>=.45
  }
- if(!command&&words.length<2&&!(hasConf&&conf>=.88))return false
- if(hasConf&&conf<.58)return false
- if(!hasConf&&words.length<3)return false
+ // In normal listening mode, short genuine replies and recognizers without
+ // confidence scores are valid. Ignore recent playback only within cooldown.
+ if(Date.now()-spokenAt<450&&probableTtsEcho(text))return false
  return true
 }
+
 function fit(){
  let f=$('figure'),p=f.parentElement
  f.style.width=Math.min(p.clientWidth,p.clientHeight*c.width/c.height)+'px'
@@ -4055,25 +4050,28 @@ function label(){
  for(const b of [$('#send'),$('#clear'),$('#talk'),$('#study'),modelPick,language,tool,$('#plans'),$('#settings'),topics])b.disabled=busy
  $('#hush').disabled=!talking
 
- status.textContent=hearing?'Listening…':busy?'Thinking…':talking?'Speaking':wanted?'Mic on':'Ready'
+ status.textContent=hearing?'Listening…':talking?(wanted&&!bargeIn.checked?'Speaking · tap Stop speech to interrupt':'Speaking'):busy?'Thinking…':wanted?(recognizer?'Mic on · listening':'Mic on · reconnecting'):'Ready'
  mic.textContent=wanted?'Mute':'Mic on';mic.classList.toggle('on',wanted)
 }
-function quiet(){generation++;voiceId++;request?.abort();busy=talking=false;synth?.cancel();label()}
+function quiet(){const wasTalking=talking;generation++;voiceId++;request?.abort();busy=talking=false;synth?.cancel();if(wasTalking){spokenAt=Date.now();scheduleListen(320)}label()}
 function speak(s){
  if(!$('#voice').checked)return
  if(!synth){note.textContent='Check speech support and voices in Chrome.';return}
- const id=++voiceId,u=new SpeechSynthesisUtterance(s),hv=selectedVoice(s)
+ const hv=selectedVoice(s)
+ if(!hv){note.textContent='No matching Indian male voice. Install Hindi (India) Hemant or another Indian male voice, or choose a voice manually in Settings.';return}
+ const id=++voiceId,u=new SpeechSynthesisUtterance(s)
  const wantsHindi=language.value==='Hindi'||(language.value==='Hinglish'&&/[\u0900-\u097F]/u.test(s))
  u.lang=hv?.lang||(wantsHindi?'hi-IN':'en-IN')
- if(hv)u.voice=hv
- else if(!voiceWarningShown){voiceWarningShown=true;note.textContent='This device has no installed Indian voice. Choose a voice in Settings or add a Hindi (India) or English (India) system voice.'}
+ u.voice=hv
+ if(!bargeIn.checked){pauseRecognition()}
  speechStartedAt=Date.now()
  ;[u.pitch,u.rate]=({'happy':[1.04,1.0],'surprised':[1.06,.98],'gentle':[.98,.94],'calm':[1,.96]})[mood]||[1,.96]
  said=s;spokenAt=Date.now();talking=true;label()
  u.onstart=()=>{if(id===voiceId)beat=performance.now()}
  u.onboundary=e=>{if(id===voiceId){beat=performance.now();roundLip=/[ou]/i.test(s.slice(e.charIndex,e.charIndex+3))}}
- u.onend=u.onerror=e=>{if(id===voiceId){talking=false;spokenAt=Date.now();label();if(e.error)note.textContent='Check speech support and voices in Chrome.'}}
- synth.speak(u)
+ const finish=e=>{if(id!==voiceId)return;talking=false;spokenAt=Date.now();scheduleListen(320);label();if(e?.error)note.textContent='Check speech support and voices in Chrome.'}
+ u.onend=u.onerror=finish
+ try{synth.speak(u)}catch(e){finish({error:true})}
 }
 synth?.getVoices()
 async function ask(q){
@@ -4123,7 +4121,7 @@ async function ask(q){
      appendLessonNotes(lesson,q)
      saveQA(q,data.reply,data)
    }
-   speak(data.speech||data.reply)
+   if(!queuedTurn&&!hearing)speak(data.speech||data.reply)
  }catch(e){
    if(id!==generation)return
    note.textContent=e.message
@@ -4133,7 +4131,7 @@ async function ask(q){
      if(!account.remaining || !account.tools.includes(selected))showPlans(e.message)
    }
  }finally{
-   if(id===generation){busy=false;label()}
+   if(id===generation){busy=false;label();if(queuedTurn&&wanted&&!hearing&&!document.querySelector('dialog[open]')){const next=queuedTurn;queuedTurn='';setTimeout(()=>{if(wanted&&!busy)ask(next)},0)}}
  }
 }
 modelPick.onchange=()=>{if(!studying)cache.setItem('model',modelPick.value);note.textContent=''}
@@ -4142,51 +4140,80 @@ language.onchange=()=>{
  if(talking)quiet()
  if(wanted){off();mic.click()}
 }
-function resetTurn(){clearTimeout(timer);turn='';hearing=false;label()}
+function resetTurn(){clearTimeout(timer);turn='';interimText='';lastInterimAt=0;hearing=false;label()}
 $('#hush').onclick=()=>{if(talking)quiet()}
 $('#voice').onchange=()=>{if(talking)quiet()}
 voiceSelect.onchange=()=>{cache.setItem('irisVoice',voiceSelect.value)}
 $('#clear').onclick=()=>{
  if(busy)return
- quiet();resetTurn();log.replaceChildren();history=[];note.textContent='';sourcePanel(null)
+ queuedTurn='';quiet();resetTurn();log.replaceChildren();history=[];note.textContent='';sourcePanel(null)
 }
-$('#composer').onsubmit=e=>{e.preventDefault();resetTurn();if($('#q').value.trim())ask($('#q').value.trim())}
+$('#composer').onsubmit=e=>{e.preventDefault();queuedTurn='';resetTurn();if($('#q').value.trim())ask($('#q').value.trim())}
 
+function pauseRecognition(){
+ clearTimeout(retry)
+ const r=recognizer;recognizer=null
+ if(r)try{r.abort()}catch{}
+}
+function scheduleListen(delay=180){
+ clearTimeout(retry)
+ if(wanted&&(!talking||bargeIn.checked)&&!recognizer&&!document.querySelector('dialog[open]')){
+  retry=setTimeout(listen,delay)
+ }
+}
 function off(){
- wanted=false;clearTimeout(retry);resetTurn();const r=recognizer;recognizer=null;r?.abort();label()
+ wanted=false;queuedTurn='';pauseRecognition();resetTurn();label()
+}
+function flushSpeech(){
+ const q=turn.trim()
+ if(interimText&&Date.now()-lastInterimAt<1800){timer=setTimeout(flushSpeech,350);return}
+ resetTurn()
+ if(!q||!wanted||document.querySelector('dialog[open]'))return
+ if(busy){queuedTurn=[queuedTurn,q].filter(Boolean).join(' ');note.textContent='Heard you. Your next message is queued.';return}
+ if(queuedTurn){const combined=queuedTurn+' '+q;queuedTurn='';ask(combined)}
+ else ask(q)
 }
 function listen(){
- if(!wanted||recognizer)return
+ if(!wanted||recognizer||(talking&&!bargeIn.checked)||document.querySelector('dialog[open]'))return
  const R=window.SpeechRecognition||window.webkitSpeechRecognition
- if(!R){off();note.textContent='Check speech support and voices in Chrome.';return}
+ if(!R){off();note.textContent='Speech recognition needs a supported browser, such as Chrome.';return}
  const r=recognizer=new R()
- r.lang=language.value==='Hindi'?'hi-IN':'en-IN';r.continuous=true;r.interimResults=true
- r.onspeechstart=()=>{if(wanted&&recognizer===r&&!talking)label()}
+ r.lang=language.value==='English'?'en-IN':'hi-IN';r.continuous=true;r.interimResults=true
+ r.onstart=()=>{if(recognizer===r)label()}
  r.onresult=e=>{
- if(!wanted||r!==recognizer||busy||paying||document.querySelector('dialog[open]'))return
+ if(!wanted||r!==recognizer||paying||checkoutOpen||document.querySelector('dialog[open]'))return
+ let partial='',accepted=false
  for(let i=e.resultIndex;i<e.results.length;i++){
  const item=e.results[i],heard=item[0]?.transcript?.trim()||''
- if(!item.isFinal||!usableSpeech(item,heard))continue
- if(talking)quiet()
- fail=0;hearing=true;turn+=' '+heard
+ if(!heard||!usableSpeech(item,heard))continue
+ if(!item.isFinal){if(!talking){partial+=' '+heard;accepted=true}continue}
+ if(talking){quiet();if(isInterruptCommand(heard)&&normalizeSpeech(heard).split(/\s+/).length<=3){resetTurn();return}}
+ turn+=' '+heard;accepted=true
  }
- if(!hearing)return
- clearTimeout(timer);label();status.textContent=turn.slice(-34)
- timer=setTimeout(()=>{const q=turn.trim();resetTurn();if(q&&!modal.open)ask(q)},650)
+ if(!accepted)return
+ fail=0;hearing=true;interimText=partial.trim();lastInterimAt=Date.now()
+ clearTimeout(timer);label();status.textContent=(turn+' '+interimText).trim().slice(-44)
+ timer=setTimeout(flushSpeech,interimText?1500:900)
  }
  r.onerror=e=>{
  if(recognizer!==r)return
  if(['not-allowed','service-not-allowed','audio-capture','language-not-supported'].includes(e.error)){
- off();note.textContent='Check microphone permissions and speech support in Chrome.'
- }else if(e.error==='network'){fail++;note.textContent='Speech network unavailable. Retrying…'}
+ off();note.textContent='Check microphone permissions and speech language in Chrome.'
+ }else if(e.error==='network'){fail++;note.textContent='Speech connection interrupted. Reconnecting…'}
  }
- r.onend=()=>{if(recognizer===r){recognizer=null;if(wanted)retry=setTimeout(listen,Math.min(5000,220*2**Math.min(5,fail)))}}
- try{r.start()}catch{r.onend()}
+ r.onend=()=>{
+ if(recognizer!==r)return
+ recognizer=null;interimText=''
+ if(turn.trim()){clearTimeout(timer);timer=setTimeout(flushSpeech,350)}
+ else{resetTurn();if(queuedTurn&&!busy&&wanted){const next=queuedTurn;queuedTurn='';ask(next)}}
+ scheduleListen(Math.min(5000,220*2**Math.min(5,fail)));label()
+ }
+ try{r.start()}catch{fail++;r.onend()}
 }
 mic.onclick=()=>{
  if(wanted)return off()
  if(!account.remaining){showPlans('Check your chat allowance to continue.');return}
- wanted=true;label();note.textContent='Iris ignores her own speech and filters short or low-confidence sounds. Headphones improve interruption detection.';listen()
+ wanted=true;label();note.textContent=bargeIn.checked?'Hands-free interruption enabled. Headphones reduce echo.':'Echo protection is on. Iris resumes listening after speaking; tap Stop speech to interrupt.';listen()
 }
 window.onpagehide=()=>{off();stop()}
 let waveAt=performance.now(),roundLip=false,loading3D=false
