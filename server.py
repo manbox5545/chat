@@ -705,6 +705,7 @@ def _wsgi_image_generation(environ, start_response):
 import accounts
 import monthly
 import iris
+import webhook_inbox
 
 # Enable only on a live merchant account reserving both exact prices for Mpoxel.
 def billing_ready():
@@ -778,54 +779,23 @@ def fulfill(db, order_id, pid, amount, paid):
     return apply(db.transaction())
 
 
+def process_webhook_job(db, job):
+    def sync_subscription(database, sid):
+        try:
+            return monthly.sync(database, sid)
+        except accounts.Denied:
+            return 'unmatched'
+    return webhook_inbox.process_job(db, job, sync_subscription, fulfill, monthly.api)
+
+
 def razorpay_webhook(env, respond):
-    import hashlib, hmac, re
-    def result(code, status):
-        return _wsgi_json(respond, code, {'status': status})
     if not billing_ready():
-        return result(503, 'disabled')
-    try:
-        size = int(env.get('CONTENT_LENGTH') or 0)
-        if not 0 < size <= 131072:
-            return result(400, 'invalid length')
-        raw = env['wsgi.input'].read(size)
-        secret = os.environ['RAZORPAY_WEBHOOK_SECRET'].strip().encode()
-        expected = hmac.new(secret, raw, hashlib.sha256).hexdigest()
-        sig = env.get('HTTP_X_RAZORPAY_SIGNATURE','')
-        if not sig.isascii() or not hmac.compare_digest(expected, sig):
-            return result(401, 'invalid signature')
-        event = json.loads(raw)
-        if str(event.get('event','')).startswith('subscription.'):
-            sid = event['payload']['subscription']['entity']['id']
-            try:
-                monthly.sync(accounts.database(),sid)
-                return result(200,'synced')
-            except accounts.Denied:
-                return result(200,'unmatched')
-            except Exception:
-                return result(503,'retry')
-        if event.get('event') != 'payment.captured':
-            return result(200, 'ignored')
-        p = event['payload']['payment']['entity']
-        amount = p.get('amount')
-        order_id = p.get('order_id') or ''
-        if (type(amount) is not int or not re.fullmatch(r'order_[a-zA-Z0-9]+', order_id) or p.get('currency') != 'INR' or p.get('status') != 'captured'
-                or p.get('captured') is not True or p.get('amount_refunded',0) != 0):
-            return result(200, 'ignored')
-        pid = p['id']
-        paid = int(p['created_at'])
-        now = int(time.time())
-        if not re.fullmatch(r'pay_[a-zA-Z0-9]+',pid) or not now-7*86400 <= paid <= now+300:
-            return result(400, 'invalid payment')
-    except (KeyError, TypeError, ValueError, AttributeError, OverflowError):
-        return result(400, 'invalid payload')
-    try:
-        status = fulfill(accounts.database(), order_id, pid, amount, paid)
-        if status in ('review','unmatched'):
-            print('Mpoxel payment needs manual review', pid, status, flush=True)
-        return result(200, status)
-    except Exception:
-        return result(503, 'retry')
+        return _wsgi_json(respond, 503, {'status': 'disabled'})
+    code, status = webhook_inbox.receive(env, os.environ['RAZORPAY_WEBHOOK_SECRET'].strip(),
+                                         accounts.database)
+    if code == 200 and status in ('accepted', 'duplicate'):
+        webhook_inbox.start_worker(accounts.database, process_webhook_job)
+    return _wsgi_json(respond, code, {'status': status})
 
 
 def protected(environ, respond, path):
@@ -1049,6 +1019,8 @@ ALLOWED_CORS_ORIGINS = _DEFAULT_CORS_ORIGINS | _CONFIGURED_CORS_ORIGINS
 
 def application(environ, start_response):
     """WSGI entry point with restricted cross-origin support."""
+    if billing_ready():
+        webhook_inbox.start_worker(accounts.database, process_webhook_job)
     origin = (environ.get("HTTP_ORIGIN") or "").rstrip("/")
     origin_allowed = origin in ALLOWED_CORS_ORIGINS
 
@@ -1088,5 +1060,6 @@ def application(environ, start_response):
         return [b""]
 
     return _mpoxel_wsgi_application(environ, cors_start_response)
+
 
 
