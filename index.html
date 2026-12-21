@@ -3969,23 +3969,27 @@ function indianLocale(v,base){
  const code=voiceLocale(v)
  return code===base+'-in'||code.startsWith(base+'-in-')
 }
+function likelyMaleVoice(v){
+ return /\b(?:male|madhur|hemant|ravi|rishi|aarav|arjun|amit|rahul|vikram|sanjay|aditya|rohan|prabhat)\b/i.test(String(v.name||''))
+}
 function voiceChoices(){
  if(!synth)return []
  const rank=v=>{
-  const lang=voiceLocale(v),name=String(v.name||'')
-  if(/^en-in(?:$|-)/.test(lang))return 0
-  if(/^hi-in(?:$|-)/.test(lang))return 1
-  if(/india|indian|hindi|swara|madhur|hemant|raveena/i.test(name))return 2
-  if(/^en(?:$|-)/.test(lang))return 3
-  if(/^hi(?:$|-)/.test(lang))return 4
-  return 5
+  const lang=voiceLocale(v),name=String(v.name||''),india=indianLocale(v,'en')||indianLocale(v,'hi')
+  if(india&&likelyMaleVoice(v))return 0
+  if(/^en-in(?:$|-)/.test(lang))return 1
+  if(/^hi-in(?:$|-)/.test(lang))return 2
+  if(india||/india|indian|hindi|swara|madhur|hemant|raveena/i.test(name))return 3
+  if(/^en(?:$|-)/.test(lang))return 4
+  if(/^hi(?:$|-)/.test(lang))return 5
+  return 6
  }
  return synth.getVoices().slice().sort((a,b)=>rank(a)-rank(b)||a.name.localeCompare(b.name))
 }
 function refreshVoices(){
  const old=cache.getItem('irisVoice')||'auto',list=voiceChoices()
- voiceSelect.replaceChildren(new Option('Indian voice · Auto','auto'))
- for(const v of list){const o=new Option(v.name+' · '+v.lang,v.voiceURI);voiceSelect.append(o)}
+ voiceSelect.replaceChildren(new Option('Indian male voice · Auto','auto'))
+ for(const v of list){const gender=likelyMaleVoice(v)?' · Male':'';const o=new Option(v.name+gender+' · '+v.lang,v.voiceURI);voiceSelect.append(o)}
  voiceSelect.value=list.some(v=>v.voiceURI===old)?old:'auto'
 }
 refreshVoices()
@@ -3996,13 +4000,17 @@ function selectedVoice(text=''){
  if(choice&&choice!=='auto'){const exact=list.find(v=>v.voiceURI===choice);if(exact)return exact}
  const wantsHindi=language.value==='Hindi'||(language.value==='Hinglish'&&/[\u0900-\u097F]/u.test(text))
  const primary=wantsHindi?'hi':'en'
- const exactIndia=list.find(v=>indianLocale(v,primary))
- if(exactIndia)return exactIndia
- const indiaNamed=list.find(v=>/india|indian|hindi|swara|madhur|hemant|raveena/i.test(v.name)&&voiceLocale(v).startsWith(primary))
- if(indiaNamed)return indiaNamed
- const sameLanguage=list.find(v=>voiceLocale(v)===primary||voiceLocale(v).startsWith(primary+'-'))
- if(sameLanguage)return sameLanguage
- return list.find(v=>indianLocale(v,primary==='hi'?'en':'hi'))||null
+ const primaryIndia=list.filter(v=>indianLocale(v,primary))
+ const otherBase=primary==='hi'?'en':'hi',otherIndia=list.filter(v=>indianLocale(v,otherBase))
+ const indian=[...primaryIndia,...otherIndia]
+ const maleIndian=indian.find(likelyMaleVoice)
+ if(maleIndian)return maleIndian
+ const namedIndia=indian.find(v=>/india|indian|hindi|swara|madhur|hemant|raveena/i.test(v.name))
+ if(namedIndia)return namedIndia
+ if(primaryIndia.length)return primaryIndia[0]
+ if(otherIndia.length)return otherIndia[0]
+ const sameLanguage=list.filter(v=>voiceLocale(v)===primary||voiceLocale(v).startsWith(primary+'-'))
+ return sameLanguage.find(likelyMaleVoice)||sameLanguage[0]||null
 }
 function normalizeSpeech(text){return text.toLocaleLowerCase('en-IN').replace(/[^\p{L}\p{N}]+/gu,' ').trim()}
 function isInterruptCommand(text){return /^(?:stop|wait|hold on|listen|one sec(?:ond)?|ruko|ruk jao|ek minute|suno|sun na|bas)(?:\b|$)/i.test(normalizeSpeech(text))}
