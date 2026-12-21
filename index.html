@@ -3655,6 +3655,7 @@ const cache={
   getItem(k){try{return localStorage.getItem(prefix+k)}catch{return null}},
   setItem(k,v){localStorage.setItem(prefix+k,v)}
 }
+const LITE_MODEL='gemini-3.5-flash-lite'
 const tools={notebook:'Notebook',research:'Research',market:'Market analysis',customers:'Customers'}
 const title=s=>s.charAt(0).toUpperCase()+s.slice(1)
 const date=seconds=>new Date(seconds*1000).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'})
@@ -3664,7 +3665,7 @@ const price={student:99,pro:199}
 let paying=false,checkoutOpen=false, revision=0
 $('#identity').textContent=user.email
 function options(select,values,preferred){
-  const previous=select.value||preferred
+  const previous=Object.hasOwn(values,preferred)?preferred:select.value
   select.replaceChildren(...Object.entries(values).map(([id,name])=>new Option(name,id)))
   if(Object.hasOwn(values,previous))select.value=previous
 }
@@ -3672,7 +3673,9 @@ function renderAccount(state){
   revision++
   account={...account,...state}
   const a=account, free=a.plan==='free', trial=a.trialEnd>Date.now()/1000
-  options(modelPick,a.models,cache.getItem('model')||(a.models.openai?'openai':''))
+  const availableModels=studying?{[LITE_MODEL]:a.models[LITE_MODEL]}:a.models
+  const preferredModel=studying?LITE_MODEL:(cache.getItem('model')||(a.models.openai?'openai':''))
+  options(modelPick,availableModels,preferredModel)
   options(language,Object.fromEntries(a.languages.map(l=>[l,l])),cache.getItem('language')||(free?'English':'Hinglish'))
   const oldTool=tool.value
   options(tool,Object.fromEntries(a.tools.filter(t=>t!=='talk').map(t=>[t,tools[t]])))
@@ -3961,12 +3964,23 @@ function add(s,me=false){if(!me)waveAt=performance.now();let a=document.createEl
 const note=$('#note'),synth=window.speechSynthesis
 let wanted=false,talking=false,hearing=false,mood='happy',voiceWarningShown=false,request,turn='',timer,retry,fail=0,said='',spokenAt=0,voiceId=0,beat=0,speechStartedAt=0
 const voiceSelect=$('#voiceSelect')
+function voiceLocale(v){return String(v.lang||'').replace(/_/g,'-').toLowerCase()}
+function indianLocale(v,base){
+ const code=voiceLocale(v)
+ return code===base+'-in'||code.startsWith(base+'-in-')
+}
 function voiceChoices(){
  if(!synth)return []
- return synth.getVoices().slice().sort((a,b)=>{
-  const rank=v=>/^en[-_]IN(?:$|[-_])/i.test(v.lang)?0:/^hi[-_]IN(?:$|[-_])/i.test(v.lang)?1:2
-  return rank(a)-rank(b)||a.name.localeCompare(b.name)
- })
+ const rank=v=>{
+  const lang=voiceLocale(v),name=String(v.name||'')
+  if(/^en-in(?:$|-)/.test(lang))return 0
+  if(/^hi-in(?:$|-)/.test(lang))return 1
+  if(/india|indian|hindi|swara|madhur|hemant|raveena/i.test(name))return 2
+  if(/^en(?:$|-)/.test(lang))return 3
+  if(/^hi(?:$|-)/.test(lang))return 4
+  return 5
+ }
+ return synth.getVoices().slice().sort((a,b)=>rank(a)-rank(b)||a.name.localeCompare(b.name))
 }
 function refreshVoices(){
  const old=cache.getItem('irisVoice')||'auto',list=voiceChoices()
@@ -3977,11 +3991,18 @@ function refreshVoices(){
 refreshVoices()
 synth?.addEventListener('voiceschanged',refreshVoices)
 setTimeout(refreshVoices,900)
-function selectedVoice(){
+function selectedVoice(text=''){
  const list=voiceChoices(),choice=voiceSelect.value
  if(choice&&choice!=='auto'){const exact=list.find(v=>v.voiceURI===choice);if(exact)return exact}
- if(language.value==='Hindi')return list.find(v=>/^hi[-_]IN/i.test(v.lang))||null
- return list.find(v=>/^en[-_]IN(?:$|[-_])/i.test(v.lang))||list.find(v=>/^hi[-_]IN(?:$|[-_])/i.test(v.lang))||null
+ const wantsHindi=language.value==='Hindi'||(language.value==='Hinglish'&&/[\u0900-\u097F]/u.test(text))
+ const primary=wantsHindi?'hi':'en'
+ const exactIndia=list.find(v=>indianLocale(v,primary))
+ if(exactIndia)return exactIndia
+ const indiaNamed=list.find(v=>/india|indian|hindi|swara|madhur|hemant|raveena/i.test(v.name)&&voiceLocale(v).startsWith(primary))
+ if(indiaNamed)return indiaNamed
+ const sameLanguage=list.find(v=>voiceLocale(v)===primary||voiceLocale(v).startsWith(primary+'-'))
+ if(sameLanguage)return sameLanguage
+ return list.find(v=>indianLocale(v,primary==='hi'?'en':'hi'))||null
 }
 function normalizeSpeech(text){return text.toLocaleLowerCase('en-IN').replace(/[^\p{L}\p{N}]+/gu,' ').trim()}
 function isInterruptCommand(text){return /^(?:stop|wait|hold on|listen|one sec(?:ond)?|ruko|ruk jao|ek minute|suno|sun na|bas)(?:\b|$)/i.test(normalizeSpeech(text))}
@@ -4033,12 +4054,13 @@ function quiet(){generation++;voiceId++;request?.abort();busy=talking=false;synt
 function speak(s){
  if(!$('#voice').checked)return
  if(!synth){note.textContent='Check speech support and voices in Chrome.';return}
- const id=++voiceId,u=new SpeechSynthesisUtterance(s),hv=selectedVoice()
- u.lang=hv?.lang||(language.value==='Hindi'?'hi-IN':'en-IN')
+ const id=++voiceId,u=new SpeechSynthesisUtterance(s),hv=selectedVoice(s)
+ const wantsHindi=language.value==='Hindi'||(language.value==='Hinglish'&&/[\u0900-\u097F]/u.test(s))
+ u.lang=hv?.lang||(wantsHindi?'hi-IN':'en-IN')
  if(hv)u.voice=hv
- else if(!voiceWarningShown){voiceWarningShown=true;note.textContent='No Indian system voice found. Install an English (India) or Hindi voice in Windows Speech settings.'}
+ else if(!voiceWarningShown){voiceWarningShown=true;note.textContent='This device has no installed Indian voice. Choose a voice in Settings or add a Hindi (India) or English (India) system voice.'}
  speechStartedAt=Date.now()
- ;[u.pitch,u.rate]=({'happy':[1.17,1.04],'surprised':[1.24,.96],'gentle':[.94,.88],'calm':[1,.97]})[mood]||[1,1]
+ ;[u.pitch,u.rate]=({'happy':[1.04,1.0],'surprised':[1.06,.98],'gentle':[.98,.94],'calm':[1,.96]})[mood]||[1,.96]
  said=s;spokenAt=Date.now();talking=true;label()
  u.onstart=()=>{if(id===voiceId)beat=performance.now()}
  u.onboundary=e=>{if(id===voiceId){beat=performance.now();roundLip=/[ou]/i.test(s.slice(e.charIndex,e.charIndex+3))}}
@@ -4106,7 +4128,7 @@ async function ask(q){
    if(id===generation){busy=false;label()}
  }
 }
-modelPick.onchange=()=>{cache.setItem('model',modelPick.value);note.textContent=''}
+modelPick.onchange=()=>{if(!studying)cache.setItem('model',modelPick.value);note.textContent=''}
 language.onchange=()=>{
  cache.setItem('language',language.value)
  if(talking)quiet()
@@ -4308,7 +4330,11 @@ function modeChange(on){
 
  quiet();resetTurn();if(on&&stream)stop();auto.checked=false;note.textContent='';sourcePanel(null)
  chats[+studying]=history;logs[+studying]=Array.from(log.children)
- studying=on;history=chats[+on];log.replaceChildren(...logs[+on])
+ studying=on
+  const availableModels=studying?{[LITE_MODEL]:account.models[LITE_MODEL]}:account.models
+  const preferredModel=studying?LITE_MODEL:(cache.getItem('model')||(account.models.openai?'openai':''))
+  options(modelPick,availableModels,preferredModel)
+  history=chats[+on];log.replaceChildren(...logs[+on])
  document.body.classList.toggle('learning',on);desk.hidden=!on
  $('#study').classList.toggle('selected',on);$('#talk').classList.toggle('selected',!on)
  $('#q').placeholder=on?'Ask a question about any topic…':'Ask Iris anything…'
