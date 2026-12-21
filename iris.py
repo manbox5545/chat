@@ -9,6 +9,7 @@ import time
 import accounts
 import monthly
 import iris_ai
+import velona
 
 LIMITS = {'free': 30, 'student': 50, 'pro': 100}
 TOOLS = {'free': ['talk'], 'student': ['talk', 'notebook'],
@@ -22,8 +23,8 @@ def models(plan):
     result = {LITE: 'Gemini 3.5 Flash Lite'}
     if plan == 'free':
         return result
-    if os.getenv('OPENAI_API_KEY', '').strip():
-        result['openai'] = 'ChatGPT'
+    if velona.configured():
+        result['openai'] = 'GPT-6 Luna · Velona'
     result[FLASH] = 'Gemini 3.6 Flash'
     if plan == 'pro':
         result[HELIUM] = 'Gemini Helium'
@@ -34,10 +35,13 @@ def models(plan):
     return result
 
 
-def describe(a, now):
+def describe(a, now, owner=False):
     plan = a.get('plan')
     if plan not in LIMITS or a.get('expiresAt', 0) <= now:
         plan = 'free'
+    # Owner access is a view of verified privileges. Never overwrite billing state.
+    if owner:
+        plan = 'pro'
     free = plan == 'free'
     # Each in-flight response has a short lease, including across worker restarts.
     pending = [v for v in a.get('pending', {}).values()
@@ -47,9 +51,9 @@ def describe(a, now):
     remaining = max(0, LIMITS[plan] - used)
     releases = [v['time']+180 for v in pending] + ([] if free else [t+3600 for t in hours])
     return dict(plan=plan, limit=LIMITS[plan], remaining=remaining,
-                chatgptReady=bool(os.getenv('OPENAI_API_KEY','').strip()),
+                chatgptReady=velona.configured(), owner=owner,
                 nextAt=min(releases) if not remaining and releases else 0,
-                trialAvailable=not a.get('trialUsed', False), trialEnd=a.get('trialEndsAt', 0),
+                trialAvailable=not owner and not a.get('trialUsed', False), trialEnd=0 if owner else a.get('trialEndsAt', 0),
                 expiresAt=a.get('expiresAt', 0), monthlyId=a.get('monthlyId', ''),
                 monthlyTier=a.get('monthlyTier', ''), monthlyState=a.get('monthlyState', ''),
                 models=models(plan), tools=TOOLS[plan],
@@ -58,7 +62,7 @@ def describe(a, now):
                 remembered=len(a.get('memory', [])) if not free else 0)
 
 
-def transact(db, uid, operation):
+def transact(db, uid, operation, *, owner=False):
     from firebase_admin import firestore
     ref = monthly.account_ref(db, uid, True)
 
@@ -66,13 +70,13 @@ def transact(db, uid, operation):
     def run(tx):
         a = ref.get(transaction=tx).to_dict() or {}
         now = int(time.time())
-        result = operation(a, describe(a, now), now)
+        result = operation(a, describe(a, now, owner), now)
         tx.set(ref, a)
         return result
     return run(db.transaction())
 
 
-def reserve(db, uid, data, rid):
+def reserve(db, uid, data, rid, *, owner=False):
     def start(a, view, now):
         if data['model'] not in view['models'] or data['language'] not in view['languages']:
             raise accounts.Denied('Choose a model and voice language included in your plan.')
@@ -87,10 +91,10 @@ def reserve(db, uid, data, rid):
         a['pending'][rid] = dict(time=now, free=view['plan']=='free',
                                  epoch=a.get('memoryEpoch',0), remember=view['memory'])
         return a.get('memory', []) if view['memory'] else []
-    return transact(db, uid, start)
+    return transact(db, uid, start,owner=owner)
 
 
-def finish(db, uid, rid, data, answer):
+def finish(db, uid, rid, data, answer, *, owner=False):
     def settle(a, view, now):
         ticket = a.get('pending', {}).pop(rid, None)
         if ticket and answer:
@@ -102,11 +106,11 @@ def finish(db, uid, rid, data, answer):
                     and data['tool']!='customers' and data['q']):
                 exchange = {'question': data['q'][:600], 'answer': answer[:1000]}
                 a['memory'] = (a.get('memory', []) + [exchange])[-12:]
-        return describe(a, now)
-    return transact(db, uid, settle)
+        return describe(a, now, owner)
+    return transact(db, uid, settle,owner=owner)
 
 
-def preferences(db, uid, action, data):
+def preferences(db, uid, action, data, *, owner=False):
     def change(a, view, now):
         if action == 'memory':
             if data.get('clear') is True:
@@ -117,7 +121,7 @@ def preferences(db, uid, action, data):
                 a['memoryEpoch'] = a.get('memoryEpoch',0)+1
             else:
                 raise accounts.Denied('Select a paid plan to use memory.')
-            return describe(a, now)
+            return describe(a, now, owner)
         if view['plan']!='pro':
             raise accounts.Denied('Customer management requires Iris Pro.')
         rows = a.setdefault('customers', {})
@@ -138,19 +142,19 @@ def preferences(db, uid, action, data):
                     raise accounts.Denied('A name and customer status are required.')
                 rows[cid or secrets.token_hex(10)] = item
         return dict(customers=rows)
-    return transact(db, uid, change)
+    return transact(db, uid, change,owner=owner)
 
 
 def account(db, uid):
     return monthly.account_ref(db, uid, True).get().to_dict() or {}
 
 
-def billing(db, uid, action, data):
+def billing(db, uid, action, data, *, owner=False):
     a = account(db, uid)
     sid = a.get('monthlyId')
     if action == 'subscribe':
         tier = data.get('product')
-        if tier not in ('student','pro') or describe(a,int(time.time()))['plan']!='free':
+        if tier not in ('student','pro') or describe(a,int(time.time()),owner)['plan']!='free':
             raise accounts.Denied('Refresh your membership before subscribing.')
         trial = not a.get('trialUsed', False)
         if data.get('trial') is not trial:
@@ -173,10 +177,10 @@ def billing(db, uid, action, data):
         if not hmac.compare_digest(signature, expected):
             raise accounts.Denied('Could not verify the receipt. Check your plan before retrying.')
     monthly.sync(db,sid,uid,cancel=action=='cancel',iris=True)
-    return describe(account(db,uid),int(time.time()))
+    return describe(account(db,uid),int(time.time()),owner)
 
 
-def handle(uid, action, data, ready, slots):
+def handle(uid, action, data, ready, slots, *, owner=False, chat_messages=None, plain=False):
     try:
         db = accounts.database()
         if action == 'account':
@@ -189,37 +193,50 @@ def handle(uid, action, data, ready, slots):
                     a = account(db,uid)
                 except Exception:
                     sync_failed = True
-            return 200, dict(describe(a,int(time.time())), billingReady=ready, syncFailed=sync_failed)
+            return 200, dict(describe(a,int(time.time()),owner), billingReady=ready, syncFailed=sync_failed)
         if action in ('subscribe','confirm','cancel'):
             if not ready:
                 return 503, dict(error='Razorpay is unavailable. Please try later.')
             try:
-                return 200, billing(db,uid,action,data)
+                return 200, billing(db,uid,action,data,owner=owner)
             except accounts.Denied:
                 raise
             except Exception:
                 return 502, dict(error='Razorpay could not confirm this action. Refresh your plan before retrying.')
         if action in ('memory','customers','save-customer','delete-customer'):
-            return 200, preferences(db,uid,action,data)
+            return 200, preferences(db,uid,action,data,owner=owner)
         if action != 'chat':
             return 404, dict(error='Unknown Iris action.')
         try:
             data = iris_ai.validate(data)
+            if chat_messages is not None:
+                data['messages'] = chat_messages
+            if data['model'] == 'openai' and not velona.configured():
+                return 503, dict(error='GPT-6 Luna is unavailable. Select Gemini or contact support.')
         except ValueError as err:
             return 400, dict(error=str(err))
         if not slots.acquire(timeout=5):
             return 503, dict(error='Iris is busy. Please try again shortly.')
         try:
             rid = secrets.token_hex(12)
-            memory = reserve(db,uid,data,rid)
+            memory = reserve(db,uid,data,rid,owner=owner)
             answer = None
             try:
-                result = iris_ai.reply(data, memory)
+                if plain and data['model']=='openai':
+                    result = dict(answer=velona.complete('iris', chat_messages))
+                else:
+                    result = iris_ai.reply(data, memory)
                 answer = result['answer']
+            except velona.Failure as err:
+                return err.status, dict(error=str(err))
             except iris_ai.Unavailable as err:
                 return err.code, dict(error=str(err))
             finally:
-                view = finish(db,uid,rid,data,answer)
+                view = finish(db,uid,rid,data,answer,owner=owner)
+            if plain:
+                return 200, dict(reply=answer)
+            if chat_messages is not None:
+                result['reply'] = result.pop('answer')
             return 200, dict(result, account=view)
         finally:
             slots.release()

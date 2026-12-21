@@ -1,5 +1,6 @@
 """Private Firestore account records. All balances use integer units."""
 import os, json, time, threading, re
+import velona
 from datetime import datetime, timedelta, timezone
 IST = timezone(timedelta(hours=5, minutes=30))
 LIMIT = {'free':1000,'pro':None,'max':None}  # tenths of a weekly point
@@ -17,7 +18,7 @@ def models(plan):
     if plan!='free':
         result['g-little boy']='gemini-3.5-flash-lite'
     if plan in ('pro','max'):
-        if os.getenv('OPENAI_API_KEY','').strip():
+        if velona.configured():
             result['c-fat man']='openai'
         for model in os.getenv('MPOXEL_FUTURE_MODELS','').split(','):
             model=model.strip()
@@ -85,7 +86,7 @@ def update(record, action, data, now, *, admin=False):
             raise Denied('Model unavailable on this plan.')
         limited = plan=='pro' and action=='chat' and label=='c-fat man'
         if limited and a['openaiUsed']>=PRO_DAILY:
-            raise Denied('Daily ChatGPT limit reached. Choose Gemini or wait until midnight IST.')
+            raise Denied('Daily GPT-6 Luna limit reached. Choose Gemini or wait until midnight IST.')
         cost=0 if tank is None else COST[action]
         regular=min(cost,a['credits'],max(0,cap-a['spent']) if cap is not None else cost)
         extra=cost-regular
@@ -141,6 +142,14 @@ def identity(header):
     if not claims.get('email_verified') or claims.get('firebase',{}).get('sign_in_provider')!='google.com':
         raise Denied('Use a verified Google account.')
     return claims['uid'],owner_candidate(claims)
+
+def is_owner(identity_info):
+    # Resolve the exact same UID binding as Chat, including an Iris-first login.
+    if not identity_info[1]:
+        return False
+    view, _ = transact(identity_info, 'account', {})
+    return view['admin']
+
 
 def transact(identity_info,action,data):
     uid,candidate=identity_info

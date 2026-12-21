@@ -1829,7 +1829,7 @@ body,button,input,select,textarea,#plans,#access,#plans button,#access button,#p
 <article class="picker"><label for="chooseModel">AI model</label>  <select id="chooseModel" aria-label="AI model"></select><div><small id="chatQuota"></small></div></article>
 <article id="monthlyPanel" hidden><b id="monthlyInfo"></b><br>
 <button type="button" id="stopMonthly">Cancel AutoPay</button></article>
-<h3>Compare plans <span class="save">Save ₹101/mo on Pro</span></h3><table aria-label="Monthly plan comparison"><thead><tr><th scope="col">Per month</th><th scope="col">Free<b>₹0</b></th><th scope="col">Pro<del aria-label="Reference price ₹600">₹600</del><b>₹499</b></th><th scope="col">Max<b>₹899</b></th></tr></thead><tbody><tr><th scope="row">Work mode</th><td>Limited</td><td>Included</td><td>Included</td></tr><tr><th scope="row">Gemini</th><td>Yes</td><td>Yes</td><td>Yes</td></tr><tr><th scope="row">ChatGPT</th><td>—</td><td>10/day</td><td>Unlimited</td></tr><tr><th scope="row">Weekly points</th><td>100</td><td>No cap</td><td>No cap</td></tr><tr><th scope="row">Hourly credits</th><td>100</td><td>200</td><td>No cap</td></tr><tr><th scope="row">New models</th><td>—</td><td>Selected</td><td>All</td></tr><tr><th scope="row">Image creation</th><td>Credits</td><td>Credits</td><td>Unlimited</td></tr><tr><th scope="row">Top-up</th><td>₹49 · 50 cr</td><td>₹40 · 100 cr</td><td>—</td></tr></tbody></table>
+<h3>Compare plans <span class="save">Save ₹101/mo on Pro</span></h3><table aria-label="Monthly plan comparison"><thead><tr><th scope="col">Per month</th><th scope="col">Free<b>₹0</b></th><th scope="col">Pro<del aria-label="Reference price ₹600">₹600</del><b>₹499</b></th><th scope="col">Max<b>₹899</b></th></tr></thead><tbody><tr><th scope="row">Work mode</th><td>Limited</td><td>Included</td><td>Included</td></tr><tr><th scope="row">Gemini</th><td>Yes</td><td>Yes</td><td>Yes</td></tr><tr><th scope="row">GPT-6 Luna</th><td>—</td><td>10/day</td><td>Unlimited</td></tr><tr><th scope="row">Weekly points</th><td>100</td><td>No cap</td><td>No cap</td></tr><tr><th scope="row">Hourly credits</th><td>100</td><td>200</td><td>No cap</td></tr><tr><th scope="row">New models</th><td>—</td><td>Selected</td><td>All</td></tr><tr><th scope="row">Image creation</th><td>Credits</td><td>Credits</td><td>Unlimited</td></tr><tr><th scope="row">Top-up</th><td>₹49 · 50 cr</td><td>₹40 · 100 cr</td><td>—</td></tr></tbody></table>
 <div class="offers"><div id="proCheckout" hidden><div id="proMonthly"><button type="button" data-monthly="yes" data-buy="pro">Pro · ₹499/mo<br><span>Start AutoPay</span></button></div></div><div id="maxCheckout" hidden><div id="maxMonthly"><button type="button" data-monthly="yes" data-buy="max">Max · ₹899/mo<br><span>Start AutoPay</span></button></div></div></div>
 <small class="terms">Monthly AutoPay renews for up to 60 months. Cancel anytime and keep access through the paid term.</small><article><div id="topOffer"></div><button type="button" data-buy="topup" id="buyTop" hidden>Buy 50 credits</button></article>
 <details><summary>How credits work</summary><small>Free messages use 10–15 hourly credits in Chat or 20–50 in WORK, based on prompt length, attachments and reply length. The last message uses at most your remaining hourly credits. Pro and bonus messages use 1 credit. On Free and Pro, image prompts cost 1 and rendering costs 4. Free uses 1 weekly point per 10 regular messages, including WORK. Image credits count toward that limit too. Empty tanks refill after an hour. Balances reset Monday at midnight IST.</small></details>
@@ -2342,7 +2342,7 @@ dialog label select,dialog label input:not([type=checkbox]),dialog label textare
 <dialog id="access" aria-labelledby="intro">
   <span class="orb"></span><h2 id="intro">Meet Iris</h2>
   <p>Type or speak in English or Hindi. Your first 30 chats are free.</p>
-  <button id="login" class="hot" disabled>Continue with Google</button>
+  <button id="login" class="hot" hidden disabled>Continue with Google</button>
   <p id="authNotice" role="status">Opening your account…</p>
   <a href="./">Back to Mpoxel Chat</a>
 </dialog>
@@ -2372,11 +2372,11 @@ dialog label select,dialog label input:not([type=checkbox]),dialog label textare
       <p>30 chats in total</p><ul><li>English and Hindi</li><li>Gemini 3.5 Flash Lite</li><li>Conversation only</li><li>No saved memory</li></ul>
     </div>
     <div class="plan" data-plan="student"><h3>Student</h3><div class="price">₹99 <small>/ month</small></div>
-      <p>50 chats per hour</p><ul><li>English, Hindi and Hinglish</li><li>Gemini 3.5 Flash Lite, 3.6 Flash and ChatGPT</li><li>Notes, Q&amp;A and MCQ tests</li><li>Saved memory</li></ul>
+      <p>50 chats per hour</p><ul><li>English, Hindi and Hinglish</li><li>Gemini 3.5 Flash Lite, 3.6 Flash and GPT-6 Luna</li><li>Notes, Q&amp;A and MCQ tests</li><li>Saved memory</li></ul>
       <button data-buy="student" class="hot">Try 7 days free</button>
     </div>
     <div class="plan" data-plan="pro"><h3>Pro</h3><div class="price">₹199 <small>/ month</small></div>
-      <p>100 chats per hour</p><ul><li>Everything in Student</li><li>All enabled Gemini models, including Helium, and ChatGPT</li><li>Research and market analysis</li><li>Customer management</li></ul>
+      <p>100 chats per hour</p><ul><li>Everything in Student</li><li>All enabled Gemini models, including Helium, and GPT-6 Luna</li><li>Research and market analysis</li><li>Customer management</li></ul>
       <button data-buy="pro" class="hot">Try 7 days free</button>
     </div>
   </div>
@@ -2402,11 +2402,24 @@ dialog label select,dialog label input:not([type=checkbox]),dialog label textare
 <!-- APP LOGIC -->
 <script>
 const API_BASE_URL = 'https://chat-62cg.onrender.com';
-async function mpoxelAuth(){
+// Both views use the default Firebase app on this origin. Restore the session
+// before either view decides to ask for Google sign-in.
+let authReady;
+function mpoxelAuth(){
+  return authReady ??= restoreMpoxelSession();
+}
+async function restoreMpoxelSession(){
   const base='https://www.gstatic.com/firebasejs/11.10.0/';
   const [{initializeApp},sdk]=await Promise.all([import(base+'firebase-app.js'),import(base+'firebase-auth.js')]);
   const app=initializeApp({apiKey:'AIzaSyDFJXIQrmA00QtAQxFPxo_PU7gfUPx89og',authDomain:'mpoxel-ai.firebaseapp.com',projectId:'mpoxel-ai',storageBucket:'mpoxel-ai.firebasestorage.app',messagingSenderId:'448638852581',appId:'1:448638852581:web:dc34381f26b0b4a157630c',measurementId:'G-CWSRGPVCP2'});
-  return {sdk,auth:sdk.getAuth(app)};
+  const auth=sdk.getAuth(app);
+  await auth.authStateReady();
+  try {
+    await sdk.setPersistence(auth,sdk.indexedDBLocalPersistence);
+  } catch {
+    await sdk.setPersistence(auth,sdk.browserLocalPersistence);
+  }
+  return {sdk,auth};
 }
 
 if(new URLSearchParams(location.search).has('iris')) openIris();
@@ -3038,7 +3051,7 @@ function fileToBase64(file) {
     reader.readAsDataURL(file);
   });
 }
-async function streamGeminiResponse({ text, attachments }) {
+async function sendChatRequest({ text, attachments }) {
   const useVisuals=workMode;
   const tool=workspace.value;
   const requestedQuiz=/\b(quiz|mcqs?|test me|ask me|practice questions)\b|प्रश्नोत्तरी/i.test(text);
@@ -3047,11 +3060,12 @@ async function streamGeminiResponse({ text, attachments }) {
     headers: { 'Content-Type': 'application/json', 'Accept': 'text/event-stream' },
     cache: 'no-store',
     body: JSON.stringify({
-      text, work: useVisuals, tool, requestedQuiz,
-      history: messages.slice(0, -1).slice(-12).map(item => ({
-        role: item.role === 'assistant' ? 'model' : item.role,
-        text: (item.text || '') + (item.visual?.type==='editor'?'\n'+(item.visual.draft??item.visual.source):item.visual?.type==='diagram'?'\n'+JSON.stringify(item.visual.steps):'')
-      })),
+      appSource:'mpoxel', work:useVisuals, tool, requestedQuiz,
+      messages:messages.slice(-10).map(item=>({
+        role:item.role==='assistant'?'assistant':'user',
+        content:((item.text || '')+(item.visual?.type==='editor'?'\n'+(item.visual.draft??item.visual.source):
+          item.visual?.type==='diagram'?'\n'+JSON.stringify(item.visual.steps):'')).slice(0,8000)
+      })).filter(item=>item.content.trim()),
       attachments
     })
   });
@@ -3061,6 +3075,17 @@ async function streamGeminiResponse({ text, attachments }) {
     let detail = raw;
     try { detail = JSON.parse(raw).error || raw; } catch (_) {}
     throw new Error(detail || `Request failed (${response.status})`);
+  }
+  if ((response.headers.get('content-type')||'').includes('application/json')) {
+    try {
+      const {reply}=await response.json();
+      if(typeof reply!=='string' || !reply.trim())throw Error('The provider returned an empty answer.');
+      saveChatReply({id:crypto.randomUUID(),role:'assistant',text:reply,attachments:[],
+        createdAt:Date.now(),streaming:false},useVisuals,tool,requestedQuiz);
+    } finally {
+      refreshAccount().catch(reportPlan);
+    }
+    return;
   }
   if (!response.body) throw new Error('This browser does not support streamed responses.');
 
@@ -3127,7 +3152,10 @@ async function streamGeminiResponse({ text, attachments }) {
     refreshAccount().catch(reportPlan);
   }
 
-  const finalReply = { ...streamingReply, streaming: false };
+  saveChatReply({...streamingReply,streaming:false},useVisuals,tool,requestedQuiz);
+}
+
+function saveChatReply(finalReply,useVisuals,tool,requestedQuiz){
   if(useVisuals) prepareReply(finalReply,tool,requestedQuiz);
   streamingReply = null;
   messages.push(finalReply);
@@ -3244,6 +3272,7 @@ async function sendImageGenerationRequest(prompt) {
 async function sendMessage(event) {
   event?.preventDefault();
   if (isSending || !activeConversationId || !account) return;
+  if ($('messageInput').value.trim().length>8000) {showToast('Please keep messages under 8,000 characters.');return}
   const text = $('messageInput').value.trim();
   if (!text && !selectedFiles.length) return;
   isSending = true; $('sendButton').disabled = true; $('messageInput').disabled = true;
@@ -3279,7 +3308,7 @@ async function sendMessage(event) {
       await sendImageGenerationRequest(sentText);
     } else {
       setStatus('Thinking…');
-      await streamGeminiResponse({ text: sentText, attachments });
+      await sendChatRequest({ text: sentText, attachments });
     }
     selectedFiles.forEach(item => URL.revokeObjectURL(item.previewUrl));
     selectedFiles = []; renderSelectedFiles(); setStatus('Ready');
@@ -3440,11 +3469,11 @@ function drawBalance(){
     box.hidden=!a.billingReady || a.plan!=='free' || (!!a.monthlyId && !pending);
   }
   plans.dataset.plan=a.plan;
-  $('planLink').textContent=a.plan==='free'?'Plans':a.plan==='pro'?'Pro':'Max';
-  const name=a.plan.toUpperCase();
+  $('planLink').textContent=a.admin?'Business':a.plan==='free'?'Plans':a.plan==='pro'?'Pro':'Max';
+  const name=a.admin?'Business':a.plan.toUpperCase();
   $('balance').textContent=name+' · '+(a.plan==='max'?'Unlimited':a.credits+' credits'+(a.weekly==null?'':' · '+a.weekly+' wk'));
   $('who').textContent=signedUser.email;
-  $('tier').textContent='Mpoxel AI '+name+(a.admin?' · Admin':'');
+  $('tier').textContent='Mpoxel AI '+name+(a.admin?' · Owner access · ₹0':'');
   $('tank').textContent=a.plan==='max'?'Unlimited hourly usage':a.credits+' / '+a.hourlyLimit+' hourly credits  ·  '+a.bonus+' extra'+(a.plan==='free'?' · Chat 10–15 / WORK 20–50':'');
   $('fuel').style.display=a.plan==='max'?'none':'block';
   $('fuel').max=a.hourlyLimit||1;
@@ -3456,17 +3485,18 @@ function drawBalance(){
   $('timeNote').textContent=[a.ready?'Refill '+time(a.ready):'',a.plan==='max'?'':'Reset '+time(a.reset),a.expiresAt?'Paid through '+time(a.expiresAt):''].filter(Boolean).join(' · ');
   $('refill').hidden=!(a.ready && a.weekly>10);
   $('topOffer').textContent=a.plan==='max'?'Unlimited credits':(a.weekly===0?'Weekly limit reached. ':'')+packSize+' extra credits · ₹'+topPrice+' · expire at weekly reset';
-  $('chatQuota').textContent=a.plan==='pro'?'ChatGPT · '+a.openaiRemaining+' of '+a.openaiLimit+' left today · Resets at midnight IST':'';
+  $('chatQuota').textContent=a.plan==='pro'?'GPT-6 Luna · '+a.openaiRemaining+' of '+a.openaiLimit+' left today · Resets at midnight IST':'';
   const select=$('chooseModel'),prev=select.value;
-  select.replaceChildren(...a.models.map(x=>new Option(x==='standard'?'Standard':x==='c-fat man'?'c-fat man · ChatGPT':x,x)));
+  select.replaceChildren(...a.models.map(x=>new Option(x==='standard'?'Standard':x==='c-fat man'?'GPT-6 Luna · Velona':x,x)));
   if(a.plan!=='free' && !a.models.includes('c-fat man')){
-    const pending=new Option('c-fat man · unavailable','');
+    const pending=new Option('GPT-6 Luna · unavailable','');
     pending.disabled=true;
     select.add(pending);
   }
   const preference=mpoxelStorage.getItem('mpoxel.model:'+signedUser.uid);
   if(a.models.includes(preference))select.value=preference;
   else if(a.models.includes(prev))select.value=prev;
+  else if(a.models.includes('c-fat man'))select.value='c-fat man';
   select.onchange=()=>mpoxelStorage.setItem('mpoxel.model:'+signedUser.uid,select.value);
   $('modeSwitch').dataset.plan=a.plan;
   updateModeLabel();
@@ -3499,8 +3529,8 @@ async function aiFetch(url,opts){
 }
 let authInstance;
 async function bootAccount(){
-  gate.showModal();
   const {sdk,auth}=await mpoxelAuth();
+  if(!auth.currentUser && !gate.open)gate.showModal();
   authInstance=auth;
   signOutUser=()=>sdk.signOut(authInstance);
   $('login').onclick=async()=>{
@@ -3517,7 +3547,7 @@ async function bootAccount(){
   sdk.onAuthStateChanged(authInstance,async user=>{
     if(signedUser && user?.uid!==signedUser.uid){location.reload();return}
     $('authError').textContent='';
-    if(!user){$('login').disabled=false;return}
+    if(!user){if(!gate.open)gate.showModal();$('login').disabled=false;return}
     signedUser=user;
     $('login').hidden=true;
     $('authTitle').textContent='Welcome back';
@@ -3539,6 +3569,7 @@ async function bootAccount(){
   });
 }
 function authRetry(message){
+  if(!gate.open)gate.showModal();
   $('authTitle').textContent='Connection issue';
   $('authError').textContent=message;
   $('login').textContent='Try again';
@@ -3580,14 +3611,15 @@ async function boot(){
   $('#logout').onclick=signOut
   sdk.onAuthStateChanged(auth,async user=>{
     if(active){if(active.uid!==user?.uid)location.reload();return}
-    if(!user){authNotice.textContent='Use your Mpoxel account.';login.disabled=false;return}
+    if(!user){authNotice.textContent='Use your Mpoxel account.';login.hidden=false;login.disabled=false;return}
     active=user
     login.disabled=true
     authNotice.textContent='Opening your account…'
     const api=async(action,payload={},signal)=>{
       if(auth.currentUser?.uid!==user.uid)throw Error('Please sign in again.')
       const token=await user.getIdToken()
-      const response=await fetch(API+action,{method:'POST',signal,
+      const endpoint=action==='chat'?API_BASE_URL+'/api/chat':API+action
+      const response=await fetch(endpoint,{method:'POST',signal,
         headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
         body:JSON.stringify(payload)})
       const data=await response.json().catch(()=>({error:'Iris is unavailable. Please retry.'}))
@@ -3604,7 +3636,7 @@ async function boot(){
       access.close()
     }catch(error){
       authNotice.textContent=error.message
-      login.textContent='Retry'
+      login.hidden=false;login.textContent='Retry'
       login.disabled=false
       const change=document.createElement('button')
       change.textContent='Sign out'
@@ -3613,7 +3645,7 @@ async function boot(){
     }
   })
 }
-boot().catch(()=>{authNotice.textContent='Could not load Google sign-in.';login.disabled=false;login.textContent='Retry';login.onclick=()=>location.reload()})
+boot().catch(()=>{authNotice.textContent='Could not load Google sign-in.';login.disabled=false;login.hidden=false;login.textContent='Retry';login.onclick=()=>location.reload()})
 
 function start(user,api,account){
 const modal=$('#setup'), membership=$('#membership'), modelPick=$('#model'), language=$('#language')
@@ -3640,16 +3672,16 @@ function renderAccount(state){
   revision++
   account={...account,...state}
   const a=account, free=a.plan==='free', trial=a.trialEnd>Date.now()/1000
-  options(modelPick,a.models,cache.getItem('model'))
+  options(modelPick,a.models,cache.getItem('model')||(a.models.openai?'openai':''))
   options(language,Object.fromEntries(a.languages.map(l=>[l,l])),cache.getItem('language')||(free?'English':'Hinglish'))
   const oldTool=tool.value
   options(tool,Object.fromEntries(a.tools.filter(t=>t!=='talk').map(t=>[t,tools[t]])))
-  $('#tier').textContent=title(a.plan)+(trial?' trial':'')
+  $('#tier').textContent=a.owner?'Business':title(a.plan)+(trial?' trial':'')
   $('#meter').textContent=a.remaining+' left'
   $('#allowance').textContent=a.remaining+' / '+a.limit+(free?' chats left':' left this hour')
-  $('#currentPlan').textContent=title(a.plan)+' · '+$('#allowance').textContent+
+  $('#currentPlan').textContent=(a.owner?'Business · Owner access · ₹0':title(a.plan))+' · '+$('#allowance').textContent+
     (a.nextAt?' · Next chat at '+date(a.nextAt):'')+
-    (!free?' · '+(trial?'Trial ends ':'Access through ')+date(a.expiresAt):'')+
+    (!free&&!a.owner?' · '+(trial?'Trial ends ':'Access through ')+date(a.expiresAt):'')+
     (a.monthlyId?' · '+title(a.monthlyTier)+' AutoPay '+a.monthlyState:'')
   $('#memorySettings').hidden=free
   $('#memory').checked=a.memory
@@ -3665,9 +3697,12 @@ function renderAccount(state){
   }
   $('#terms').textContent=(a.trialAvailable?'One 7-day trial per account across both plans. Authorise AutoPay now. The first monthly payment is scheduled 7 days from checkout creation. ':'')+
     'Razorpay AutoPay renews monthly at the selected price for up to 60 payments. Cancel here before renewal to stop future charges. Access continues through the current trial or paid term.'
-  $('#paidFeatures').textContent=[!a.billingReady?'Checkout is currently unavailable.':'',
+  if(a.owner)$('#terms').textContent=a.monthlyId?
+    'Owner access is free. An existing AutoPay mandate is still linked. Cancel it here to stop future charges.':
+    'All Pro features are included with your owner account. No payment is needed.'
+  $('#paidFeatures').textContent=[!a.billingReady&&!a.owner?'Checkout is currently unavailable.':'',
     a.syncFailed?'Could not confirm AutoPay. Refresh before trying again.':'',
-    a.chatgptReady===false?'ChatGPT is currently unavailable.':''].filter(Boolean).join(' ')
+    a.chatgptReady===false?'GPT-6 Luna is currently unavailable.':''].filter(Boolean).join(' ')
   if(studying && free)modeChange(false)
   if(oldTool && oldTool!==tool.value){
     customers={}
@@ -4034,25 +4069,31 @@ async function ask(q){
    if(!studying&&stream&&v.readyState>=2&&c.width){
      image=frame(640,Math.round(640*c.height/c.width)).toDataURL('image/jpeg',.78).split(',')[1]
    }
-   const payload={model:modelPick.value,language:language.value,image,q,history:prior,tool:selected,
+   const messages=prior.flatMap(([question,answer])=>[
+     {role:'user',content:question},{role:'assistant',content:answer.slice(0,8000)}
+   ])
+   messages.push({role:'user',content:q})
+   const payload={appSource:'iris',messages:messages.slice(-10),includeIrisDetails:true,
+                  model:modelPick.value,language:language.value,image,tool:selected,
                   topic:studying&&current!==blankLesson&&selected!=='customers'?current.title:''}
    const data=await api('chat',payload,ctl.signal)
+   if(typeof data.reply!=='string'||!data.reply.trim())throw Error('No answer received. Please try again.')
    if(id!==generation)return
    renderAccount(data.account)
    if(id!==generation)return
    sourcePanel(data)
    note.textContent=data.webSearchUnavailable?'No live sources were found. This reply uses model knowledge.':''
    mood=data.mood
-   add(data.answer)
-   history.push([q,data.answer])
+   add(data.reply)
+   history.push([q,data.reply])
    history=history.slice(-6)
    if(studying&&selected!=='customers'&&data.lesson){
      const lesson=normalizeLesson(JSON.stringify(data.lesson),q)
      showLesson(lesson)
      appendLessonNotes(lesson,q)
-     saveQA(q,data.answer,data)
+     saveQA(q,data.reply,data)
    }
-   speak(data.speech)
+   speak(data.speech||data.reply)
  }catch(e){
    if(id!==generation)return
    note.textContent=e.message
@@ -4513,7 +4554,7 @@ document.addEventListener('visibilitychange',()=>{
 setInterval(()=>{
   const now=Date.now()/1000
   if(!document.hidden&&!busy&&!paying&&((account.nextAt && now>=account.nextAt)||
-    (account.plan!=='free'&&now>=account.expiresAt)))refresh().catch(()=>{})
+    (!account.owner&&account.plan!=='free'&&now>=account.expiresAt)))refresh().catch(()=>{})
 },30000)
 }
 
