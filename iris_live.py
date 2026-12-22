@@ -140,7 +140,11 @@ def handle(db, uid, action, data, *, owner, transact, describe):
         if not isinstance(question, str) or not isinstance(answer, str) or not answer.strip():
             raise accounts.Denied('Invalid Live transcript.')
         live['sequence'] = sequence
-        a['hour'] = [t for t in a.get('hour', []) if t > now - 3600] + [now]
+        if not owner:
+            if view['plan'] == 'free':
+                a['freeUsed'] = a.get('freeUsed', 0) + 1
+            else:
+                a['hour'] = [t for t in a.get('hour', []) if t > now - 3600] + [now]
         if view['memory'] and live['epoch'] == a.get('memoryEpoch', 0) and question.strip():
             a['memory'] = (a.get('memory', []) + [{'question': question[:600], 'answer': answer[:1000]}])[-12:]
         return {'account': describe(a, now, owner)}
