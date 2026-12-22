@@ -1609,6 +1609,9 @@ body.work{--accent:#fff;--border:#292929;--muted:#aaa;--panel:#121212;--bg:black
 .stepPath button{position:relative;flex:1 1 96px;text-align:center;margin:0;overflow-wrap:anywhere}
 .stepPath button+button:before{content:'→';position:absolute;left:-19px;top:calc(50% - 10px);color:#aaa}
 .stepDetail{background:#212121;border-radius:12px;padding:15px;margin:16px 0;line-height:1.65}
+.messageTools{display:flex;gap:7px;margin:5px 0 0}.messageTools button{border:1px solid #ffffff20;border-radius:20px;background:#ffffff0d;color:#cbd5e5;padding:5px 10px;font:12px system-ui;cursor:pointer}
+.projectTabs{display:flex;gap:6px;overflow:auto;padding:4px 0}.projectTabs button[aria-pressed=true]{background:#dff7ee!important;color:#10231d!important}
+.workCard .projectTabs button{white-space:nowrap;flex:0 0 auto}.workCard textarea{background:#101214;color:#e8edf5}
 #onlineStatus.researching{color:#8db7ff}
 #onlineStatus.researching .online-dot{background:#66a2ff;box-shadow:0 0 0 4px #4c8fff22;animation:researchPulse 1.2s ease-in-out infinite}
 .research-dots{display:inline-block;letter-spacing:2px;margin-left:2px;color:#8db7ff;animation:researchPulse 1s ease-in-out infinite}
@@ -1927,7 +1930,7 @@ body,button,input,select,textarea,#plans,#access,#plans button,#access button,#p
 
     <div class="sidebar-bottom">
 
-      <button id="balance" title="View account and plans">Account</button>
+      <button id="balance" title="View account and plans">Account</button><button id="exportChat" title="Download this conversation as an HTML file">Export chat</button>
 
     </div>
 
@@ -2769,36 +2772,81 @@ function diagram(card,v){
   }
   prev.onclick=()=>select(current-1);next.onclick=()=>select(current+1);select(0);
 }
+function saveDownload(name,blob){
+  const url=URL.createObjectURL(blob),link=document.createElement('a');
+  link.href=url;link.download=name;document.body.append(link);link.click();link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1200);
+}
+function downloadTextFile(name,text,type='text/plain;charset=utf-8'){
+  saveDownload(name,new Blob([text],{type}));
+}
+function zipStore(files){
+  const encoder=new TextEncoder(),local=[],central=[];let offset=0;
+  function crc32(bytes){let crc=0xffffffff;for(const byte of bytes){crc^=byte;for(let bit=0;bit<8;bit++)crc=(crc>>>1)^((crc&1)?0xedb88320:0)}return (crc^0xffffffff)>>>0}
+  for(const file of files){
+    const name=String(file.name||'file.txt').replace(/\\/g,'/').split('/').filter(x=>x&&x!=='.'&&x!=='..').join('/')||'file.txt';
+    const nameBytes=encoder.encode(name),data=encoder.encode(String(file.content||'')),crc=crc32(data);
+    const lh=new Uint8Array(30),lv=new DataView(lh.buffer);
+    lv.setUint32(0,0x04034b50,true);lv.setUint16(4,20,true);lv.setUint16(6,0x0800,true);lv.setUint16(8,0,true);lv.setUint32(14,crc,true);lv.setUint32(18,data.length,true);lv.setUint32(22,data.length,true);lv.setUint16(26,nameBytes.length,true);
+    local.push(lh,nameBytes,data);
+    const ch=new Uint8Array(46),cv=new DataView(ch.buffer);
+    cv.setUint32(0,0x02014b50,true);cv.setUint16(4,20,true);cv.setUint16(6,20,true);cv.setUint16(8,0x0800,true);cv.setUint16(10,0,true);cv.setUint32(16,crc,true);cv.setUint32(20,data.length,true);cv.setUint32(24,data.length,true);cv.setUint16(28,nameBytes.length,true);cv.setUint32(42,offset,true);
+    central.push(ch,nameBytes);offset+=lh.length+nameBytes.length+data.length;
+  }
+  const centralSize=central.reduce((n,item)=>n+item.length,0),end=new Uint8Array(22),ev=new DataView(end.buffer);
+  ev.setUint32(0,0x06054b50,true);ev.setUint16(8,files.length,true);ev.setUint16(10,files.length,true);ev.setUint32(12,centralSize,true);ev.setUint32(16,offset,true);
+  return new Blob([...local,...central,end],{type:'application/zip'});
+}
+function codeAsHtml(code,lang){
+  if(lang==='html')return code;
+  if(lang==='svg')return '<!doctype html><meta charset="utf-8"><main style="min-height:100vh;display:grid;place-items:center">'+code+'</main>';
+  if(lang==='css')return '<!doctype html><meta charset="utf-8"><style>'+code+'</style><h1>CSS preview</h1><p>Update your styles and download this HTML.</p>';
+  const safe=String(code).replace(/<\\/script/gi,'<\\\\/script');
+  return '<!doctype html><meta charset="utf-8"><style>body{font:16px system-ui;padding:20px}</style><pre id="out"></pre><script>console.log=(...x)=>document.querySelector("#out").textContent+=x.join(" ")+"\\n";'+safe+'<\\/script>';
+}
+function codePreview(source,lang){
+  const boot='window.onerror=(msg)=>{const el=document.createElement("pre");el.textContent=msg;document.body.append(el)};console.log=(...args)=>{const el=document.createElement("pre");el.textContent=args.map(x=>typeof x==="object"?JSON.stringify(x):String(x)).join(" ");document.body.append(el)};';
+  const safe=String(source).replace(/<\\/script/gi,'<\\\\/script');
+  let body=lang==='html'||lang==='svg'?source:lang==='css'?'<style>'+source+'</style><h1>CSS preview</h1>':'<script>'+boot+safe+'<\\/script>';
+  return '<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; img-src data:; base-uri \'none\'; form-action \'none\'"><style>body{font:15px system-ui;background:white;color:black}pre{white-space:pre-wrap}</style><body>'+body;
+}
 function playground(card,v){
   const input=addNode(card,'textarea');input.value=v.draft??v.source;input.spellcheck=false;
-  input.setAttribute('aria-label',v.lang+' code editor');
-  input.oninput=()=>{v.draft=input.value};
+  input.setAttribute('aria-label',v.lang+' code editor');let saveTimer;
+  input.oninput=()=>{v.draft=input.value;clearTimeout(saveTimer);saveTimer=setTimeout(()=>persistState(),250)};
   const actions=addNode(card,'div');actions.className='workActions';
-  const run=addNode(actions,'button','Run ▶'),copy=addNode(actions,'button','Copy'),reset=addNode(actions,'button','Reset');
-  const status=addNode(card,'small','Review code before running. Use local examples without private data.');
+  const run=addNode(actions,'button','Run ▶'),copy=addNode(actions,'button','Copy'),download=addNode(actions,'button','Download HTML'),zip=addNode(actions,'button','Download ZIP'),reset=addNode(actions,'button','Reset');
+  const status=addNode(card,'small','Edit, run in a sandbox, then download the complete source.');
   const preview=addNode(card,'div');
-  copy.onclick=async()=>{
-    try{await navigator.clipboard.writeText(input.value);status.textContent='Copied.'}
-    catch{input.select();status.textContent='Use your device’s copy command.'}
-  };
-  reset.onclick=()=>{input.value=v.source;delete v.draft;preview.replaceChildren();status.textContent='Original code restored.'};
-  run.onclick=()=>{
-    preview.replaceChildren();
-    const frame=document.createElement('iframe');
-    frame.setAttribute('sandbox','allow-scripts');frame.referrerPolicy='no-referrer';frame.title='Code preview';
-    const isJS=v.lang!=='html';
-    const boot='window.onerror=(msg)=>{const el=document.createElement("pre");el.textContent=msg;document.body.append(el)};'+
-      'console.log=(...args)=>{const el=document.createElement("pre");el.textContent=args.map(x=>typeof x==="object"?JSON.stringify(x):String(x)).join(" ");document.body.append(el)};';
-    frame.srcdoc='<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; img-src data:; base-uri \'none\'; form-action \'none\'"><style>body{font:15px system-ui;background:white;color:black}pre{white-space:pre-wrap}</style><body><script>'+boot+'<\/script>'+
-      (isJS?'<script>'+input.value.replace(/<\/script/gi,'<\\/script')+'<\/script>':input.value);
-    preview.append(frame);status.textContent='Preview · Run again to update';
-  };
+  copy.onclick=async()=>{try{await navigator.clipboard.writeText(input.value);status.textContent='Copied.'}catch{input.select();status.textContent='Use your device’s copy command.'}};
+  download.onclick=()=>downloadTextFile('index.html',codeAsHtml(input.value,v.lang),'text/html;charset=utf-8');
+  zip.onclick=()=>saveDownload('mpoxel-project.zip',zipStore([{name:'index.html',content:codeAsHtml(input.value,v.lang)}]));
+  reset.onclick=()=>{input.value=v.source;delete v.draft;preview.replaceChildren();persistState();status.textContent='Original code restored.'};
+  run.onclick=()=>{preview.replaceChildren();const frame=document.createElement('iframe');frame.setAttribute('sandbox','allow-scripts');frame.referrerPolicy='no-referrer';frame.title='Code preview';frame.srcdoc=codePreview(input.value,v.lang);preview.append(frame);status.textContent='Sandbox preview · Run again to update'};
+}
+function projectCard(card,v){
+  const files=v.files.slice(0,12);let current=-1;
+  const tabs=addNode(card,'div');tabs.className='projectTabs';
+  const editor=addNode(card,'textarea');editor.spellcheck=false;editor.setAttribute('aria-label','Project file editor');
+  const actions=addNode(card,'div');actions.className='workActions';
+  const copy=addNode(actions,'button','Copy file'),download=addNode(actions,'button','Download HTML'),zip=addNode(actions,'button','Download ZIP'),run=addNode(actions,'button','Preview HTML');
+  const status=addNode(card,'small','Complete project files · edits are saved in this conversation.');
+  const preview=addNode(card,'div');let timer;
+  function save(){if(current<0)return;files[current].draft=editor.value;clearTimeout(timer);timer=setTimeout(()=>persistState(),250)}
+  function show(index){save();current=index;editor.value=files[index].draft??files[index].content;tabs.querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',String(i===index)))}
+  files.forEach((file,i)=>{const b=addNode(tabs,'button',file.name);b.type='button';b.onclick=()=>show(i)});
+  editor.oninput=save;
+  copy.onclick=async()=>{try{await navigator.clipboard.writeText(editor.value);status.textContent='Copied '+files[current].name}catch{editor.select();status.textContent='Select the file and use your device’s copy command.'}};
+  download.onclick=()=>{const htmlFile=files.find(x=>/\\.html?$/i.test(x.name));downloadTextFile('index.html',htmlFile?(htmlFile.draft??htmlFile.content):codeAsHtml(editor.value,files[current].language||'javascript'),'text/html;charset=utf-8')};
+  zip.onclick=()=>saveDownload('mpoxel-project.zip',zipStore(files.map(x=>({name:x.name,content:x.draft??x.content}))));
+  run.onclick=()=>{const htmlFile=files.find(x=>/\\.html?$/i.test(x.name));if(!htmlFile){status.textContent='Add an HTML file to preview this project.';return}preview.replaceChildren();const frame=document.createElement('iframe');frame.setAttribute('sandbox','allow-scripts');frame.referrerPolicy='no-referrer';frame.title='Project preview';frame.srcdoc=codePreview(htmlFile.draft??htmlFile.content,'html');preview.append(frame)};
+  show(0);
 }
 function prepareReply(reply,mode,requestedQuiz){
   readVisual(reply);
   if(reply.visual?.type==='quiz' && !requestedQuiz) delete reply.visual;
   if(mode==='coding'){
-    const match=reply.text.match(/^\x60{3}(html|javascript|js)\s*\n([\s\S]*?)^\x60{3}\s*$/im);
+    const match=reply.text.match(/^\x60{3}(html|javascript|js|css|svg)\s*\n([\s\S]*?)^\x60{3}\s*$/im);
     if(match){
       reply.visual={type:'editor',lang:match[1].toLowerCase(),source:match[2],title:'Code playground'};
       reply.text=reply.text.replace(match[0],'').trim() || 'Edit the example below and press Run.';
@@ -2822,6 +2870,7 @@ function readVisual(reply){
       (v.type==='quiz' && Array.isArray(v.options) && v.options.length>=2 && v.options.length<=6 && v.options.every(x=>typeof x==='string') && Number.isInteger(v.answer) && v.options[v.answer]) ||
       (v.type==='quiz' && Array.isArray(v.questions) && v.questions.length>=2 && v.questions.length<=10 && v.questions.every(q=>q&&typeof q.question==='string'&&q.question.trim()&&Array.isArray(q.options)&&q.options.length>=2&&q.options.length<=6&&q.options.every(x=>typeof x==='string')&&Number.isInteger(q.answer)&&q.options[q.answer]&&(q.why===undefined||typeof q.why==='string'))) ||
       (v.type==='document' && typeof v.content==='string' && v.content.trim() && v.content.length<=8000) ||
+      (v.type==='project' && Array.isArray(v.files) && v.files.length>=1 && v.files.length<=12 && v.files.every(file=>file&&typeof file.name==='string'&&file.name.length<=120&&typeof file.content==='string'&&file.content.length<=120000)) ||
       (v.type==='image' && typeof v.prompt==='string' && v.prompt.trim())
     )) reply.visual=v;
   } catch {}
@@ -2834,6 +2883,7 @@ function drawVisual(parent,message){
   if(v.type==='diagram') return diagram(card,v);
   if(v.type==='editor') return playground(card,v);
   if(v.type==='document') return documentCard(card,v);
+  if(v.type==='project') return projectCard(card,v);
   if(v.type==='quiz'&&Array.isArray(v.questions)) return quizCard(card,v);
   if(v.type==='chart'){
     const items=v.items.slice(0,12);
@@ -3012,6 +3062,21 @@ function renderMpoxelMarkdown(source) {
   codeBlocks.forEach((block, i) => { html = html.replace(`%%MPOXEL_BLOCK_${i}%%`, block); });
   return html;
 }
+function exportCurrentChat(){
+  const title=(conversations.find(item=>item.id===activeConversationId)?.title||'Mpoxel conversation');
+  const esc=value=>String(value||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+  const body=messages.map(message=>{
+    let content=String(message.text||'');
+    if(message.visual?.type==='editor')content+='\\n'+(message.visual.draft??message.visual.source);
+    if(message.visual?.type==='project')for(const file of message.visual.files)content+='\\n\\n'+file.name+'\\n'+(file.draft??file.content);
+    if(message.visual?.type==='document')content+='\\n\\n'+(message.visual.draft??message.visual.content);
+    return '<article><h2>'+esc(message.role==='user'?'You':'Mpoxel AI')+'</h2><pre>'+esc(content)+'</pre></article>';
+  }).join('');
+  const html='<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(title)+'</title><style>body{font:16px/1.6 system-ui,sans-serif;max-width:860px;margin:30px auto;padding:0 20px;color:#172033}article{border-bottom:1px solid #dce2eb;padding:16px 0}h2{font-size:13px;color:#45678e}pre{font:inherit;white-space:pre-wrap;overflow-wrap:anywhere}</style><h1>'+esc(title)+'</h1>'+body;
+  downloadTextFile('mpoxel-chat.html',html,'text/html;charset=utf-8');
+}
+$('exportChat').onclick=exportCurrentChat;
+
 function createMessageElement(message) {
   const bubble = document.createElement('div');
   bubble.className = 'chat-message ' + (message.role === 'user' ? 'chat-message-from-user' : 'chat-message-from-bot');
@@ -3052,6 +3117,15 @@ function createMessageElement(message) {
     const attachments = document.createElement('div'); attachments.className = 'mpoxel-message-attachments';
     message.attachments.forEach(item => renderAttachmentInMessage(attachments, item));
     bubble.appendChild(attachments);
+  }
+  if(message.role==='assistant'&&!message.streaming&&message.text){
+    const tools=addNode(bubble,'div');tools.className='messageTools';
+    const more=addNode(tools,'button','Continue');more.type='button';
+    more.title='Ask Mpoxel AI to finish the previous response without repeating it.';
+    more.onclick=()=>{
+      const input=$('messageInput');input.value='Continue your previous answer from exactly where it stopped. Do not repeat completed content. Finish any incomplete code, list, or explanation.';
+      input.dispatchEvent(new Event('input'));$('chatForm').requestSubmit();
+    };
   }
   if (message.pending) {
     const meta = document.createElement('div'); meta.className = 'mpoxel-message-time';
