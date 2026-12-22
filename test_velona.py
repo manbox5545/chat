@@ -48,7 +48,7 @@ class ChatTests(unittest.TestCase):
                     {'id':'offline','object':'chat.completion.chunk','created':self.now,
                      'model':velona.MODEL,'choices':[{'index':0,'delta':{},'finish_reason':finish}]},
                 ]
-                raw = ''.join('data: '+json.dumps(frame)+'\\n\\n' for frame in frames)+'data: [DONE]\\n\\n'
+                raw = ''.join('data: '+json.dumps(frame)+'\n\n' for frame in frames)+'data: [DONE]\n\n'
                 return httpx.Response(self.status, content=raw.encode(),
                                       headers={'content-type':'text/event-stream'}, request=request)
             body = {'choices': [{'index':0,'message':{'role':'assistant','content':self.answer},
