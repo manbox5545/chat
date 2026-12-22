@@ -49,10 +49,10 @@ def describe(a, now, owner=False):
                if v['time'] > now-180 and v['free'] == free]
     hours = sorted(t for t in a.get('hour', []) if t > now-3600)
     used = (a.get('freeUsed', 0) if free else len(hours)) + len(pending)
-    remaining = max(0, LIMITS[plan] - used)
+    remaining = LIMITS[plan] if owner else max(0, LIMITS[plan] - used)
     releases = [v['time']+180 for v in pending] + ([] if free else [t+3600 for t in hours])
     return dict(plan=plan, limit=LIMITS[plan], remaining=remaining,
-                chatgptReady=velona.configured(), owner=owner, liveVoice=owner,
+                chatgptReady=velona.configured(), owner=owner, liveVoice=True,
                 nextAt=min(releases) if not remaining and releases else 0,
                 trialAvailable=not owner and not a.get('trialUsed', False), trialEnd=0 if owner else a.get('trialEndsAt', 0),
                 expiresAt=a.get('expiresAt', 0), monthlyId=a.get('monthlyId', ''),
@@ -101,7 +101,9 @@ def finish(db, uid, rid, data, answer, *, owner=False):
     def settle(a, view, now):
         ticket = a.get('pending', {}).pop(rid, None)
         if ticket and answer:
-            if ticket['free']:
+            if owner:
+                pass  # The verified owner account has complimentary usage.
+            elif ticket['free']:
                 a['freeUsed'] = a.get('freeUsed', 0)+1
             else:
                 a['hour'] = [t for t in a.get('hour', []) if t>now-3600] + [ticket['time']]
