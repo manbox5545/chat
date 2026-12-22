@@ -219,9 +219,9 @@ def work_guide(tool, quiz):
             "Prefer one self-contained HTML page for browser requests. For a multi-file project, provide every complete file "
             "in one project card using this exact shape: "
             + fence + "work\n"
-            + '{"type":"project","title":"Project","files":[{"name":"index.html","content":"complete file text"}]}\\n'
+            + '{"type":"project","title":"Project","files":[{"name":"index.html","content":"complete file text"}]}\n'
             + fence
-            + "\\nExplain how to run it. Never claim you executed code."
+            + "\nExplain how to run it. Never claim you executed code."
         )
     guide = WORK_GUIDE + " Do not quiz the user or end with a question. Show a direct manipulation example."
     if tool == "learning":
