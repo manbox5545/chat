@@ -1609,6 +1609,7 @@ body.work{--accent:#fff;--border:#292929;--muted:#aaa;--panel:#121212;--bg:black
 .stepPath button{position:relative;flex:1 1 96px;text-align:center;margin:0;overflow-wrap:anywhere}
 .stepPath button+button:before{content:'→';position:absolute;left:-19px;top:calc(50% - 10px);color:#aaa}
 .stepDetail{background:#212121;border-radius:12px;padding:15px;margin:16px 0;line-height:1.65}
+.decisionBody{display:grid;gap:8px}.decisionBody p{line-height:1.6}.calcControls{display:grid;gap:10px}.calcRow{display:grid;grid-template-columns:minmax(100px,1fr) minmax(130px,2fr) auto;align-items:center;gap:10px}.calcRow input{width:100%;margin:0}.calcOutput{display:block;font-size:22px;font-weight:700;padding:9px 0;color:#dff7ee}.toneControls{display:grid;grid-template-columns:1fr 1fr;gap:12px}.toneControls label{display:grid;gap:5px;color:#eee}.tonePreview{margin-top:12px;padding:16px;background:#202020;border:1px solid #454545;border-radius:12px;white-space:pre-wrap;color:#fff}.kanbanBoard{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.kanbanColumn{min-width:0;padding:9px;border:1px solid #353535;border-radius:12px;background:#191919}.kanbanColumn>strong{font-size:12px;color:#cbd5e5}.kanbanTask{margin-top:8px;padding:9px;background:#252525;border-radius:9px;cursor:grab}.kanbanTask>input{display:inline-block;width:auto;margin:0 7px 0 0}.kanbanTask>span{font-size:13px}.taskActions{display:flex;gap:4px;flex-wrap:wrap}.taskActions button{font-size:11px!important;padding:5px 8px!important}.compareToolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.compareToolbar input[type=search]{flex:1 1 150px;width:auto;background:#191919;color:white;border:1px solid #4a4a4a;border-radius:9px;padding:8px}.compareToolbar label{font-size:11px;color:#ddd}.compareToolbar label input{display:inline-block;width:auto;margin:0}.comparisonWrap{overflow:auto;max-width:100%}.comparisonTable{border-collapse:collapse;width:100%;min-width:430px;font-size:13px}.comparisonTable th,.comparisonTable td{border:1px solid #414141;padding:9px;text-align:left;vertical-align:top}.comparisonTable th{background:#242424}.comparisonTable th button{display:block;font-size:10px!important;padding:3px 6px!important}.comparisonTable .pinned{position:sticky;left:0;background:#202020;z-index:1}.choiceChips{display:flex;gap:8px;flex-wrap:wrap}.choiceChips button[aria-pressed=true]{background:#dff7ee!important;color:#10231d!important;border-color:#78c8aa!important}.diffList{display:grid;gap:10px}.diffChunk{padding:10px;border:1px solid #3b3b3b;border-radius:12px}.diffPanes{display:grid;grid-template-columns:1fr 1fr;gap:8px}.diffPanes pre,.diffOutput{white-space:pre-wrap;overflow-wrap:anywhere;padding:10px;border-radius:8px;font:13px/1.5 ui-monospace,monospace}.diffBefore{background:#3c2024;color:#ffcece}.diffAfter{background:#17372b;color:#d5ffeb}.diffChunk button[aria-pressed=true]{outline:2px solid #8fc2ff}.diffOutput{background:#141414;color:#eee}.pinStage{position:relative;line-height:0;overflow:hidden;border-radius:12px}.pinStage img{display:block;width:100%;height:auto;margin:0}.imagePin{position:absolute!important;display:grid!important;place-items:center;width:30px;height:30px;padding:0!important;margin:-15px 0 0 -15px!important;border-radius:50%!important;border:2px solid white!important;background:#1769e8!important;color:white!important;font-weight:700!important;box-shadow:0 2px 10px #0009}.pinDetail{line-height:1.55;color:#e8edf5}@media(max-width:650px){.kanbanBoard{grid-template-columns:1fr}.diffPanes{grid-template-columns:1fr}.toneControls{grid-template-columns:1fr}.calcRow{grid-template-columns:1fr auto}.calcRow span{grid-column:1/-1}}
 .messageTools{display:flex;gap:7px;margin:5px 0 0}.messageTools button{border:1px solid #ffffff20;border-radius:20px;background:#ffffff0d;color:#cbd5e5;padding:5px 10px;font:12px system-ui;cursor:pointer}
 .projectTabs{display:flex;gap:6px;overflow:auto;padding:4px 0}.projectTabs button[aria-pressed=true]{background:#dff7ee!important;color:#10231d!important}
 .workCard .projectTabs button{white-space:nowrap;flex:0 0 auto}.workCard textarea{background:#101214;color:#e8edf5}
@@ -2707,6 +2708,179 @@ function workWelcome(welcome,heading,paragraph){
     $('messageInput').value=prompt;$('messageInput').dispatchEvent(new Event('input'));$('messageInput').focus();
   };
 }
+function validWorkVisual(v){
+  if(!v||typeof v.title!=='string')return false;
+  if(v.type==='diagram')return Array.isArray(v.steps)&&v.steps.length>=2&&v.steps.length<=8&&v.steps.every(p=>Array.isArray(p)&&p.length===2&&p.every(x=>typeof x==='string'));
+  if(v.type==='chart')return Array.isArray(v.items)&&v.items.length>=1&&v.items.length<=12&&v.items.every(x=>Array.isArray(x)&&typeof x[0]==='string'&&Number.isFinite(x[1])&&x[1]>=0);
+  if(v.type==='slider')return [v.max,v.rate].every(Number.isFinite)&&v.max>0&&Number.isFinite(v.max*v.rate);
+  if(v.type==='quiz'){
+    if(Array.isArray(v.options))return v.options.length>=2&&v.options.length<=6&&v.options.every(x=>typeof x==='string')&&Number.isInteger(v.answer)&&!!v.options[v.answer];
+    return Array.isArray(v.questions)&&v.questions.length>=2&&v.questions.length<=10&&v.questions.every(q=>q&&typeof q.question==='string'&&q.question.trim()&&Array.isArray(q.options)&&q.options.length>=2&&q.options.length<=6&&q.options.every(x=>typeof x==='string')&&Number.isInteger(q.answer)&&!!q.options[q.answer]&&(q.why===undefined||typeof q.why==='string'));
+  }
+  if(v.type==='document')return typeof v.content==='string'&&v.content.trim()&&v.content.length<=8000;
+  if(v.type==='project')return Array.isArray(v.files)&&v.files.length>=1&&v.files.length<=12&&v.files.every(x=>x&&typeof x.name==='string'&&x.name.length<=120&&!x.name.startsWith('/')&&!x.name.split(/[\\/]/).includes('..')&&typeof x.content==='string'&&x.content.length<=120000);
+  if(v.type==='decision'){
+    if(typeof v.start!=='string'||!Array.isArray(v.nodes)||v.nodes.length<2||v.nodes.length>20)return false;
+    const ids=new Set(v.nodes.map(x=>x&&x.id).filter(x=>typeof x==='string'));
+    return ids.size===v.nodes.length&&ids.has(v.start)&&v.nodes.every(n=>n&&typeof n.question==='string'&&Array.isArray(n.choices)&&n.choices.length>=2&&n.choices.length<=4&&n.choices.every(c=>c&&typeof c.label==='string'&&((typeof c.next==='string'&&ids.has(c.next))||(typeof c.result==='string'&&c.result.trim()))));
+  }
+  if(v.type==='calculator'){
+    const allowed=['emi','sum','product','linear'];
+    return allowed.includes(v.formula)&&Array.isArray(v.inputs)&&v.inputs.length>=2&&v.inputs.length<=5&&v.inputs.every(x=>x&&typeof x.key==='string'&&typeof x.label==='string'&&Number.isFinite(x.min)&&Number.isFinite(x.max)&&x.max>x.min&&Number.isFinite(x.value)&&Number.isFinite(x.step)&&x.step>0);
+  }
+  if(v.type==='tone')return ['casualBrief','formalBrief','casualDetailed','formalDetailed'].every(k=>typeof v[k]==='string'&&v[k].trim());
+  if(v.type==='checklist')return Array.isArray(v.items)&&v.items.length>=1&&v.items.length<=40&&v.items.every(x=>x&&typeof x.task==='string'&&x.task.trim()&&['todo','doing','done'].includes(x.status||'todo'));
+  if(v.type==='comparison')return Array.isArray(v.columns)&&v.columns.length>=2&&v.columns.length<=8&&v.columns.every(x=>typeof x==='string')&&Array.isArray(v.rows)&&v.rows.length>=1&&v.rows.length<=40&&v.rows.every(x=>x&&typeof x.name==='string'&&Array.isArray(x.values)&&x.values.length===v.columns.length-1&&x.values.every(y=>typeof y==='string'||typeof y==='number'));
+  if(v.type==='clarify')return typeof v.question==='string'&&Array.isArray(v.choices)&&v.choices.length>=2&&v.choices.length<=12&&v.choices.every(x=>x&&typeof x.label==='string'&&typeof x.value==='string');
+  if(v.type==='diff')return Array.isArray(v.changes)&&v.changes.length>=1&&v.changes.length<=20&&v.changes.every(x=>x&&typeof x.label==='string'&&typeof x.before==='string'&&typeof x.after==='string');
+  if(v.type==='pins')return Array.isArray(v.pins)&&v.pins.length>=1&&v.pins.length<=12&&v.pins.every(x=>x&&Number.isFinite(x.x)&&x.x>=0&&x.x<=100&&Number.isFinite(x.y)&&x.y>=0&&x.y<=100&&typeof x.label==='string'&&typeof x.note==='string');
+  if(v.type==='image')return typeof v.prompt==='string'&&v.prompt.trim();
+  return false;
+}
+function sendWidgetChoice(text){
+  const input=$('messageInput');input.value=text;input.dispatchEvent(new Event('input'));$('chatForm').requestSubmit();
+}
+function decisionCard(card,v){
+  const body=addNode(card,'div');body.className='decisionBody';v.path=Array.isArray(v.path)?v.path:[];
+  const nodes=new Map(v.nodes.map(node=>[node.id,node]));
+  function render(){
+    body.replaceChildren();const last=v.path[v.path.length-1];
+    if(last&&last.result){addNode(body,'strong','Outcome');addNode(body,'p',last.result)}
+    else{
+      const current=last?last.next:v.start,node=nodes.get(current);
+      if(!node){addNode(body,'p','This path is complete.');return}
+      addNode(body,'strong',node.question);
+      node.choices.forEach(choice=>{
+        const b=addNode(body,'button',choice.label);b.type='button';
+        b.onclick=()=>{v.path.push({next:choice.next||'',result:choice.result||''});persistState();render()};
+      });
+    }
+    const actions=addNode(body,'div');actions.className='workActions';
+    const back=addNode(actions,'button','← Back'),restart=addNode(actions,'button','Start again');
+    back.disabled=!v.path.length;back.onclick=()=>{v.path.pop();persistState();render()};
+    restart.onclick=()=>{v.path=[];persistState();render()};
+    const count=addNode(actions,'span','Step '+Math.max(1,v.path.length+1));
+  }
+  render();
+}
+function calculatorCard(card,v){
+  const output=addNode(card,'output');output.className='calcOutput';
+  const controls=addNode(card,'div');controls.className='calcControls';
+  function update(){
+    const vals={};
+    controls.querySelectorAll('input').forEach(input=>{vals[input.dataset.key]=Number(input.value);input.nextElementSibling.textContent=Number(input.value).toLocaleString()+' '+(v.inputs.find(x=>x.key===input.dataset.key).unit||'')});
+    let result=0;
+    if(v.formula==='emi'){
+      const p=vals.principal||vals.amount||vals.loan||0,rate=(vals.annualRate??vals.rate??0)/1200,n=vals.months??vals.term??1;
+      result=rate===0?p/n:p*rate*Math.pow(1+rate,n)/(Math.pow(1+rate,n)-1);
+    }else if(v.formula==='sum')result=Object.values(vals).reduce((a,b)=>a+b,0);
+    else if(v.formula==='product')result=Object.values(vals).reduce((a,b)=>a*b,1);
+    else result=(Object.values(vals)[0]||0)*(Object.values(vals)[1]||0);
+    output.textContent=(Number.isFinite(result)?result.toLocaleString(undefined,{maximumFractionDigits:2}):'—')+' '+(v.outputUnit||'');
+  }
+  v.inputs.forEach(item=>{
+    const row=addNode(controls,'label');row.className='calcRow';
+    addNode(row,'span',item.label);
+    const range=document.createElement('input');range.type='range';range.min=item.min;range.max=item.max;range.step=item.step;range.value=v.values?.[item.key]??item.value;range.dataset.key=item.key;range.setAttribute('aria-label',item.label);
+    const value=addNode(row,'small','');row.append(range);row.append(value);range.addEventListener('input',()=>{v.values=v.values||{};v.values[item.key]=Number(range.value);update()});
+  });
+  update();
+}
+function toneCard(card,v){
+  const controls=addNode(card,'div');controls.className='toneControls';
+  const tone=addNode(controls,'label','Casual · Formal');const toneRange=document.createElement('input');toneRange.type='range';toneRange.min=0;toneRange.max=100;toneRange.value=v.toneValue??0;tone.append(toneRange);
+  const detail=addNode(controls,'label','Brief · Detailed');const detailRange=document.createElement('input');detailRange.type='range';detailRange.min=0;detailRange.max=100;detailRange.value=v.detailValue??0;detail.append(detailRange);
+  const preview=addNode(card,'article');preview.className='tonePreview';
+  function update(){v.toneValue=Number(toneRange.value);v.detailValue=Number(detailRange.value);const formal=v.toneValue>=50,detailed=v.detailValue>=50;const key=(formal?'formal':'casual')+(detailed?'Detailed':'Brief');preview.textContent=v[key];}
+  toneRange.oninput=detailRange.oninput=update;update();
+}
+function checklistCard(card,v){
+  v.items.forEach(item=>{if(!item.status)item.status='todo'});v.items.forEach((item,i)=>{if(!item.id)item.id='task-'+i});
+  const board=addNode(card,'div');board.className='kanbanBoard';
+  const statuses=[['todo','To do'],['doing','Doing'],['done','Done']];
+  function paint(){
+    board.replaceChildren();
+    statuses.forEach(([status,label])=>{
+      const column=addNode(board,'section');column.className='kanbanColumn';column.dataset.status=status;addNode(column,'strong',label);
+      column.ondragover=e=>e.preventDefault();
+      column.ondrop=e=>{e.preventDefault();const i=Number(e.dataTransfer.getData('text/plain'));if(v.items[i]){v.items[i].status=status;persistState();paint()}};
+      v.items.forEach((item,i)=>{
+        if((item.status||'todo')!==status)return;
+        const tile=addNode(column,'article');tile.className='kanbanTask';tile.draggable=true;tile.ondragstart=e=>e.dataTransfer.setData('text/plain',String(i));
+        const check=document.createElement('input');check.type='checkbox';check.checked=status==='done';check.setAttribute('aria-label','Mark '+item.task+' done');
+        check.onchange=()=>{item.status=check.checked?'done':'todo';persistState();paint()};
+        const text=addNode(tile,'span',item.task);tile.prepend(check);
+        const actions=addNode(tile,'div');actions.className='taskActions';
+        const move=addNode(actions,'button',status==='done'?'Reopen':'Next');move.type='button';move.onclick=()=>{item.status=status==='todo'?'doing':status==='doing'?'done':'todo';persistState();paint()};
+        const up=addNode(actions,'button','↑');up.type='button';up.title='Move priority up';up.onclick=()=>{if(i>0){const x=v.items.splice(i,1)[0];v.items.splice(i-1,0,x);persistState();paint()}};
+        const down=addNode(actions,'button','↓');down.type='button';down.title='Move priority down';down.onclick=()=>{if(i<v.items.length-1){const x=v.items.splice(i,1)[0];v.items.splice(i+1,0,x);persistState();paint()}};
+      });
+    });
+  }
+  paint();
+  const actions=addNode(card,'div');actions.className='workActions';
+  const csv=addNode(actions,'button','Download CSV'),notion=addNode(actions,'button','Copy for Notion'),jira=addNode(actions,'button','Copy for Jira');
+  function escapeCsv(s){return '"'+String(s).replace(/"/g,'""')+'"'}
+  csv.onclick=()=>downloadTextFile('mpoxel-checklist.csv','Task,Status\n'+v.items.map(x=>escapeCsv(x.task)+','+escapeCsv(x.status||'todo')).join('\n'),'text/csv;charset=utf-8');
+  notion.onclick=async()=>{try{await navigator.clipboard.writeText(v.items.map(x=>'- ['+(x.status==='done'?'x':' ')+'] '+x.task).join('\n'));showToast('Notion-ready checklist copied.')}catch{showToast('Allow clipboard access to copy the checklist.')}};
+  jira.onclick=async()=>{try{await navigator.clipboard.writeText('|| Status || Task ||\n'+v.items.map(x=>'| '+String(x.status||'todo').toUpperCase()+' | '+x.task.replace(/\|/g,'\\|')+' |').join('\n'));showToast('Jira-ready checklist copied.')}catch{showToast('Allow clipboard access to copy the checklist.')}};
+}
+function comparisonCard(card,v){
+  const toolbar=addNode(card,'div');toolbar.className='compareToolbar';
+  const filter=document.createElement('input');filter.type='search';filter.placeholder='Filter rows';filter.setAttribute('aria-label','Filter comparison rows');toolbar.append(filter);
+  const pinned=new Set(v.pinned||[]),hidden=new Set(v.hidden||[]);
+  const tableWrap=addNode(card,'div');tableWrap.className='comparisonWrap';const table=document.createElement('table');table.className='comparisonTable';tableWrap.append(table);
+  function paint(){
+    table.replaceChildren();const head=document.createElement('tr');
+    v.columns.forEach((name,i)=>{if(hidden.has(i))return;const th=addNode(head,'th');th.textContent=name;const button=addNode(th,'button',pinned.has(i)?'Unpin':'Pin');button.type='button';button.onclick=()=>{pinned.has(i)?pinned.delete(i):pinned.add(i);v.pinned=Array.from(pinned);paint()};if(pinned.has(i))th.classList.add('pinned')});
+    const thead=document.createElement('thead');thead.append(head);table.append(thead);const tbody=document.createElement('tbody');
+    v.rows.filter(row=>(row.name+' '+row.values.join(' ')).toLowerCase().includes(filter.value.toLowerCase())).forEach(row=>{
+      const tr=document.createElement('tr');if(row.tradeoff)tr.title=row.tradeoff;
+      const values=[row.name,...row.values];values.forEach((value,i)=>{if(hidden.has(i))return;const td=addNode(tr,'td',String(value));if(pinned.has(i))td.classList.add('pinned')});
+      tbody.append(tr);
+    });table.append(tbody);
+  }
+  v.columns.forEach((name,i)=>{const label=document.createElement('label'),input=document.createElement('input');input.type='checkbox';input.checked=!hidden.has(i);input.onchange=()=>{input.checked?hidden.delete(i):hidden.add(i);v.hidden=Array.from(hidden);paint()};label.append(input,document.createTextNode(' '+name));toolbar.append(label)});
+  filter.oninput=paint;paint();
+}
+function clarifyCard(card,v){
+  v.selected=Array.isArray(v.selected)?v.selected:[];
+  const prompt=addNode(card,'p',v.question);const chips=addNode(card,'div');chips.className='choiceChips';
+  v.choices.forEach(choice=>{const b=addNode(chips,'button',choice.label);b.type='button';b.setAttribute('aria-pressed',String(v.selected.includes(choice.value)));b.onclick=()=>{if(v.multiple){v.selected=v.selected.includes(choice.value)?v.selected.filter(x=>x!==choice.value):v.selected.concat(choice.value)}else v.selected=[choice.value];persistState();renderMessages()}});
+  const extras={};
+  if(v.allowDate){const date=document.createElement('input');date.type='date';date.setAttribute('aria-label','Choose a date');card.append(date);extras.date=date}
+  if(v.allowColor){const color=document.createElement('input');color.type='color';color.setAttribute('aria-label','Choose a color');card.append(color);extras.color=color}
+  const next=addNode(card,'button','Continue with selection');next.type='button';
+  next.onclick=()=>{let answer=v.selected.map(value=>{const found=v.choices.find(x=>x.value===value);return found?found.label:value}).join(', ');if(extras.date?.value)answer+=(answer?', ':'')+'Date: '+extras.date.value;if(extras.color?.value)answer+=(answer?', ':'')+'Color: '+extras.color.value;if(!answer){showToast('Choose an option to continue.');return}sendWidgetChoice('My choice: '+answer)};
+}
+function diffCard(card,v){
+  v.accepted=Array.isArray(v.accepted)?v.accepted:[];
+  const list=addNode(card,'div');list.className='diffList';const output=addNode(card,'pre');output.className='diffOutput';
+  const actions=addNode(card,'div');actions.className='workActions';
+  function result(){return v.changes.map((change,i)=>(v.accepted[i]?change.after:change.before)).join('\n')}
+  v.changes.forEach((change,i)=>{
+    const block=addNode(list,'section');block.className='diffChunk';
+    addNode(block,'strong',change.label);
+    const panes=addNode(block,'div');panes.className='diffPanes';
+    const before=addNode(panes,'pre',change.before);before.className='diffBefore';
+    const after=addNode(panes,'pre',change.after);after.className='diffAfter';
+    const accept=addNode(block,'button','Accept');accept.type='button';accept.setAttribute('aria-pressed',String(!!v.accepted[i]));
+    const reject=addNode(block,'button','Keep original');reject.type='button';reject.setAttribute('aria-pressed',String(v.accepted[i]===false));
+    accept.onclick=()=>{v.accepted[i]=true;persistState();renderMessages()};
+    reject.onclick=()=>{v.accepted[i]=false;persistState();renderMessages()};
+  });
+  output.textContent=result();
+  const copy=addNode(actions,'button','Copy accepted result'),download=addNode(actions,'button','Download result');
+  copy.onclick=async()=>{try{await navigator.clipboard.writeText(result());showToast('Selected changes copied.')}catch{showToast('Allow clipboard access to copy the result.')}};
+  download.onclick=()=>downloadTextFile('mpoxel-edited-draft.txt',result());
+}
+function pinsCard(card,v){
+  if(!v.imageData){addNode(card,'small','Attach a screenshot or diagram to show these numbered notes on the image.');return}
+  const stage=addNode(card,'div');stage.className='pinStage';
+  const image=addNode(stage,'img');image.src=v.imageData;image.alt='Image with numbered annotations';image.loading='lazy';
+  const detail=addNode(card,'p','Select a numbered pin to read its note.');detail.className='pinDetail';
+  v.pins.forEach((pin,i)=>{const button=addNode(stage,'button',pin.label||String(i+1));button.className='imagePin';button.type='button';button.style.left=pin.x+'%';button.style.top=pin.y+'%';button.setAttribute('aria-label',pin.label+'. '+pin.note);button.onclick=()=>{detail.textContent=pin.label+' · '+pin.note}});
+}
 function documentCard(card,v){
   const page=addNode(card,'article');page.className='editablePaper';page.contentEditable='true';page.spellcheck=true;
   page.setAttribute('role','textbox');page.setAttribute('aria-multiline','true');page.setAttribute('aria-label','Editable plan or ideas page');
@@ -2863,16 +3037,7 @@ function readVisual(reply){
   const raw=reply.text.slice(marker.index+marker[0].length).split('\x60\x60\x60')[0];
   try {
     const v=JSON.parse(raw);
-    if(typeof v.title==='string' && (
-      (v.type==='diagram' && Array.isArray(v.steps) && v.steps.length>=2 && v.steps.length<=8 && v.steps.every(pair=>Array.isArray(pair)&&pair.length===2&&pair.every(x=>typeof x==='string'))) ||
-      (v.type==='chart' && Array.isArray(v.items) && v.items.length && v.items.every(i=>Array.isArray(i)&&typeof i[0]==='string'&&Number.isFinite(i[1])&&i[1]>=0)) ||
-      (v.type==='slider' && [v.max,v.rate].every(Number.isFinite) && v.max>0 && Number.isFinite(v.max*v.rate)) ||
-      (v.type==='quiz' && Array.isArray(v.options) && v.options.length>=2 && v.options.length<=6 && v.options.every(x=>typeof x==='string') && Number.isInteger(v.answer) && v.options[v.answer]) ||
-      (v.type==='quiz' && Array.isArray(v.questions) && v.questions.length>=2 && v.questions.length<=10 && v.questions.every(q=>q&&typeof q.question==='string'&&q.question.trim()&&Array.isArray(q.options)&&q.options.length>=2&&q.options.length<=6&&q.options.every(x=>typeof x==='string')&&Number.isInteger(q.answer)&&q.options[q.answer]&&(q.why===undefined||typeof q.why==='string'))) ||
-      (v.type==='document' && typeof v.content==='string' && v.content.trim() && v.content.length<=8000) ||
-      (v.type==='project' && Array.isArray(v.files) && v.files.length>=1 && v.files.length<=12 && v.files.every(file=>file&&typeof file.name==='string'&&file.name.length<=120&&typeof file.content==='string'&&file.content.length<=120000)) ||
-      (v.type==='image' && typeof v.prompt==='string' && v.prompt.trim())
-    )) reply.visual=v;
+    if(validWorkVisual(v)) reply.visual=v;
   } catch {}
   reply.text=reply.text.slice(0,marker.index).trim() || reply.visual?.title || 'Please try asking for the example again.';
 }
@@ -2884,6 +3049,14 @@ function drawVisual(parent,message){
   if(v.type==='editor') return playground(card,v);
   if(v.type==='document') return documentCard(card,v);
   if(v.type==='project') return projectCard(card,v);
+  if(v.type==='decision') return decisionCard(card,v);
+  if(v.type==='calculator') return calculatorCard(card,v);
+  if(v.type==='tone') return toneCard(card,v);
+  if(v.type==='checklist') return checklistCard(card,v);
+  if(v.type==='comparison') return comparisonCard(card,v);
+  if(v.type==='clarify') return clarifyCard(card,v);
+  if(v.type==='diff') return diffCard(card,v);
+  if(v.type==='pins') return pinsCard(card,v);
   if(v.type==='quiz'&&Array.isArray(v.questions)) return quizCard(card,v);
   if(v.type==='chart'){
     const items=v.items.slice(0,12);
