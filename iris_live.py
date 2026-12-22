@@ -82,11 +82,8 @@ def mint(language, history, memory):
 
 
 def handle(db, uid, action, data, *, owner, transact, describe):
-    # A browser-to-Google media stream cannot independently prove every completed
-    # turn to our billing backend. Start with verified owner accounts, not paying
-    # customers, until provider-side authoritative per-turn accounting is available.
-    if not owner:
-        raise accounts.Denied('Live voice is currently in the owner preview.')
+    # Access is controlled by the authenticated Iris account and its plan allowance.
+    # Each completed transcript is settled once in the account transaction below.
     if action == 'live-start':
         language = data.get('language')
         if not isinstance(language, str) or language not in LANGUAGES:
