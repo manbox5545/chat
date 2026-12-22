@@ -51,8 +51,14 @@ def describe(a, now, owner=False):
     used = (a.get('freeUsed', 0) if free else len(hours)) + len(pending)
     remaining = LIMITS[plan] if owner else max(0, LIMITS[plan] - used)
     releases = [v['time']+180 for v in pending] + ([] if free else [t+3600 for t in hours])
+    live_seconds, live_break = iris_live.policy(plan)
+    live_next = int(a.get('liveNextAt', 0) or 0)
+    if live_next <= now:
+        live_next = 0
     return dict(plan=plan, limit=LIMITS[plan], remaining=remaining,
                 chatgptReady=velona.configured(), owner=owner, liveVoice=True,
+                liveSeconds=live_seconds, liveBreakSeconds=live_break,
+                liveNextAt=live_next, liveLocked=plan == 'free' and bool(a.get('liveLocked')),
                 nextAt=min(releases) if not remaining and releases else 0,
                 trialAvailable=not owner and not a.get('trialUsed', False), trialEnd=0 if owner else a.get('trialEndsAt', 0),
                 expiresAt=a.get('expiresAt', 0), monthlyId=a.get('monthlyId', ''),
@@ -210,7 +216,7 @@ def handle(uid, action, data, ready, slots, *, owner=False, chat_messages=None, 
                 return 502, dict(error='Razorpay could not confirm this action. Refresh your plan before retrying.')
         if action in ('memory','customers','save-customer','delete-customer'):
             return 200, preferences(db,uid,action,data,owner=owner)
-        if action in ('live-start', 'live-turn', 'live-end'):
+        if action in ('live-start', 'live-begin', 'live-turn', 'live-end'):
             try:
                 return 200, iris_live.handle(db,uid,action,data,owner=owner,
                                              transact=transact,describe=describe)
