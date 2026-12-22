@@ -2986,12 +2986,14 @@ function codeAsHtml(code,lang){
   if(lang==='svg')return '<!doctype html><meta charset="utf-8"><main style="min-height:100vh;display:grid;place-items:center">'+code+'</main>';
   if(lang==='css')return '<!doctype html><meta charset="utf-8"><style>'+code+'</style><h1>CSS preview</h1><p>Update your styles and download this HTML.</p>';
   const safe=String(code).replace(/<\/script/gi,'<\\/script');
-  return '<!doctype html><meta charset="utf-8"><style>body{font:16px system-ui;padding:20px}</style><pre id="out"></pre><script>console.log=(...x)=>document.querySelector("#out").textContent+=x.join(" ")+"\\n";'+safe+'<\\/script>';
+  const closeScript='<' + String.fromCharCode(47) + 'script>';
+  return '<!doctype html><meta charset="utf-8"><style>body{font:16px system-ui;padding:20px}</style><pre id="out"></pre><script>console.log=(...x)=>document.querySelector("#out").textContent+=x.join(" ")+"\\n";'+safe+closeScript;
 }
 function codePreview(source,lang){
   const boot='window.onerror=(msg)=>{const el=document.createElement("pre");el.textContent=msg;document.body.append(el)};console.log=(...args)=>{const el=document.createElement("pre");el.textContent=args.map(x=>typeof x==="object"?JSON.stringify(x):String(x)).join(" ");document.body.append(el)};';
   const safe=String(source).replace(/<\/script/gi,'<\\/script');
-  let body=lang==='html'||lang==='svg'?source:lang==='css'?'<style>'+source+'</style><h1>CSS preview</h1>':'<script>'+boot+safe+'<\\/script>';
+  const closeScript='<' + String.fromCharCode(47) + 'script>';
+  let body=lang==='html'||lang==='svg'?source:lang==='css'?'<style>'+source+'</style><h1>CSS preview</h1>':'<script>'+boot+safe+closeScript;
   return '<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; img-src data:; base-uri \'none\'; form-action \'none\'"><style>body{font:15px system-ui;background:white;color:black}pre{white-space:pre-wrap}</style><body>'+body;
 }
 function playground(card,v){
@@ -3250,9 +3252,9 @@ function exportCurrentChat(){
   const esc=value=>String(value||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
   const body=messages.map(message=>{
     let content=String(message.text||'');
-    if(message.visual?.type==='editor')content+='\\n'+(message.visual.draft??message.visual.source);
-    if(message.visual?.type==='project')for(const file of message.visual.files)content+='\\n\\n'+file.name+'\\n'+(file.draft??file.content);
-    if(message.visual?.type==='document')content+='\\n\\n'+(message.visual.draft??message.visual.content);
+    if(message.visual?.type==='editor')content+='\n'+(message.visual.draft??message.visual.source);
+    if(message.visual?.type==='project')for(const file of message.visual.files)content+='\n\n'+file.name+'\n'+(file.draft??file.content);
+    if(message.visual?.type==='document')content+='\n\n'+(message.visual.draft??message.visual.content);
     return '<article><h2>'+esc(message.role==='user'?'You':'Mpoxel AI')+'</h2><pre>'+esc(content)+'</pre></article>';
   }).join('');
   const html='<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(title)+'</title><style>body{font:16px/1.6 system-ui,sans-serif;max-width:860px;margin:30px auto;padding:0 20px;color:#172033}article{border-bottom:1px solid #dce2eb;padding:16px 0}h2{font-size:13px;color:#45678e}pre{font:inherit;white-space:pre-wrap;overflow-wrap:anywhere}</style><h1>'+esc(title)+'</h1>'+body;
@@ -3391,11 +3393,11 @@ function fileToBase64(file) {
 function messageContextText(item){
   const visual=item.visual;let context='';
   if(visual?.type==='editor')context=visual.draft??visual.source;
-  else if(visual?.type==='project')context=visual.files.map(file=>file.name+'\\n'+(file.draft??file.content)).join('\\n\\n');
+  else if(visual?.type==='project')context=visual.files.map(file=>file.name+'\n'+(file.draft??file.content)).join('\n\n');
   else if(visual?.type==='document')context=visual.draft??visual.content;
   else if(visual?.type==='pins')context=JSON.stringify({title:visual.title,pins:visual.pins});
   else if(visual)context=JSON.stringify(visual).slice(0,5000);
-  return ((item.text||'')+(context?'\\n'+context:'')).slice(0,8000);
+  return ((item.text||'')+(context?'\n'+context:'')).slice(0,8000);
 }
 function isResearchRequest(text){
   return workMode && (workspace.value==='research' || /\b(?:research|web search|search (?:the )?web|look up (?:online|on the web)|find (?:current|latest)|latest (?:news|information|prices|updates)|current (?:news|information|prices|weather|updates))\b/i.test(String(text||'')));
@@ -3880,7 +3882,7 @@ async function memoryRequest(op,notes){
 }
 async function loadPersonalMemory(){
   $('memoryStatus').textContent='Loading preferences…';
-  try{const result=await memoryRequest('get');$('memoryText').value=(result.items||[]).join('\\n');$('memoryStatus').textContent=(result.items||[]).length?'Preferences loaded.':'No long-term preferences saved.'}
+  try{const result=await memoryRequest('get');$('memoryText').value=(result.items||[]).join('\n');$('memoryStatus').textContent=(result.items||[]).length?'Preferences loaded.':'No long-term preferences saved.'}
   catch(error){$('memoryStatus').textContent=error.message}
 }
 $('memoryButton').onclick=async()=>{if(!$('memoryDialog').open)$('memoryDialog').showModal();await loadPersonalMemory()};
@@ -3888,7 +3890,7 @@ $('closeMemory').onclick=()=>$('memoryDialog').close();
 $('reloadMemory').onclick=loadPersonalMemory;
 $('saveMemory').onclick=async()=>{
   const button=$('saveMemory');button.disabled=true;$('memoryStatus').textContent='Saving…';
-  try{const result=await memoryRequest('save',$('memoryText').value);$('memoryText').value=(result.items||[]).join('\\n');$('memoryStatus').textContent='Preferences saved to your account.'}
+  try{const result=await memoryRequest('save',$('memoryText').value);$('memoryText').value=(result.items||[]).join('\n');$('memoryStatus').textContent='Preferences saved to your account.'}
   catch(error){$('memoryStatus').textContent=error.message}
   finally{button.disabled=false}
 };
