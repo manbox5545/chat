@@ -2288,6 +2288,7 @@ dialog label select,dialog label input:not([type=checkbox]),dialog label textare
   .choices select{max-width:51%}
 }
 @media(max-width:370px){.brand .orb,.chevron{display:none}}
+body:not(.learning) #composer{display:none!important}
 @media print{
  @page{size:A4;margin:16mm}
  html,body.learning,body.learning #workspace,#desk,#studyPanel,#notesPane,#sheet,#editor{display:block!important;position:static!important;height:auto!important;max-width:none!important;min-height:0!important;overflow:visible!important;columns:auto!important;border:0!important;box-shadow:none!important;padding:0!important;margin:0!important;border-radius:0!important;background:var(--paper)!important;print-color-adjust:exact}
@@ -2370,10 +2371,10 @@ dialog label select,dialog label input:not([type=checkbox]),dialog label textare
     </div>
   </div>
 </div>
-<p class="footnote">Opening settings or plans ends the call. Live voice (owner preview) streams mic audio to Gemini and sends small snapshots only while the camera is on. Other voice modes use browser speech services. Notes stay in this browser.</p>
+<p class="footnote">Opening settings or plans ends the call. Live Talk streams microphone audio to Gemini; camera snapshots are sent only while the camera is on. Workspace text chat and notes stay in this browser.</p>
 <dialog id="access" aria-labelledby="intro">
   <span class="orb"></span><h2 id="intro">Meet Iris</h2>
-  <p>Type or speak in English or Hindi. Your first 30 chats are free.</p>
+  <p>Talk to Iris in English or Hindi. Workspace chat is available on eligible plans.</p>
   <button id="login" class="hot" hidden disabled>Continue with Google</button>
   <p id="authNotice" role="status">Opening your account…</p>
   <a href="./">Back to Mpoxel Chat</a>
@@ -2399,17 +2400,17 @@ dialog label select,dialog label input:not([type=checkbox]),dialog label textare
 <dialog id="membership" aria-labelledby="choose">
   <button data-close aria-label="Close" class="close">×</button>
   <h2 id="choose">Your Iris plan</h2>
-  <p id="currentPlan"></p>
+  <p id="currentPlan"></p><p id="livePlanNote"></p>
   <div class="planGrid">
     <div class="plan" data-plan="free"><h3>Free</h3><div class="price">₹0</div>
-      <p>30 chats in total</p><ul><li>English and Hindi</li><li>Gemini 3.5 Flash Lite</li><li>Conversation only</li><li>No saved memory</li></ul>
+      <p>30 chats in total</p><ul><li>5-minute Live talk session · upgrade to continue</li><li>English and Hindi</li><li>Gemini 3.5 Flash Lite</li><li>Conversation only</li><li>No saved memory</li></ul>
     </div>
     <div class="plan" data-plan="student"><h3>Student</h3><div class="price">₹99 <small>/ month</small></div>
-      <p>50 chats per hour</p><ul><li>English, Hindi and Hinglish</li><li>Gemini 3.5 Flash Lite, 3.6 Flash and GPT-6 Luna</li><li>Notes, Q&amp;A and MCQ tests</li><li>Saved memory</li></ul>
+      <p>50 chats per hour</p><ul><li>30-minute Live talk · 1-hour break</li><li>English, Hindi and Hinglish</li><li>Gemini 3.5 Flash Lite, 3.6 Flash and GPT-6 Luna</li><li>Notes, Q&amp;A and MCQ tests</li><li>Saved memory</li></ul>
       <button data-buy="student" class="hot">Try 7 days free</button>
     </div>
-    <div class="plan" data-plan="pro"><h3>Pro</h3><div class="price">₹199 <small>/ month</small></div>
-      <p>100 chats per hour</p><ul><li>Everything in Student</li><li>All enabled Gemini models, including Helium, and GPT-6 Luna</li><li>Research and market analysis</li><li>Customer management</li></ul>
+    <div class="plan" data-plan="pro"><h3>Business</h3><div class="price">₹199 <small>/ month</small></div>
+      <p>100 chats per hour</p><ul><li>1-hour Live talk · 5-minute break</li><li>Everything in Student</li><li>All enabled Gemini models, including Helium, and GPT-6 Luna</li><li>Research and market analysis</li><li>Customer management</li></ul>
       <button data-buy="pro" class="hot">Try 7 days free</button>
     </div>
   </div>
@@ -4041,6 +4042,11 @@ document.title='Iris · Mpoxel';
 document.querySelector('meta[name="theme-color"]').content='#f4f6fb';
 const view=document.getElementById('irisView');
 document.querySelectorAll('head style, head link[rel="stylesheet"]').forEach(style=>style.remove());
+for(const href of [API_BASE_URL,'https://generativelanguage.googleapis.com']){
+  if(!document.head.querySelector('link[rel="preconnect"][href="'+href+'"]')){
+    const link=document.createElement('link');link.rel='preconnect';link.href=href;link.crossOrigin='anonymous';document.head.append(link)
+  }
+}
 document.body.replaceChildren(view.content.cloneNode(true));
 
 const $ = selector => document.querySelector(selector)
@@ -4110,8 +4116,11 @@ const cache={
 }
 const LITE_MODEL='gemini-3.5-flash-lite'
 const tools={notebook:'Notebook',research:'Research',market:'Market analysis',customers:'Customers'}
-const title=s=>s.charAt(0).toUpperCase()+s.slice(1)
+const title=s=>s==='pro'?'Business':s.charAt(0).toUpperCase()+s.slice(1)
 const date=seconds=>new Date(seconds*1000).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'})
+const duration=seconds=>{const minutes=Math.max(1,Math.round(Number(seconds||0)/60));return minutes>=60?(minutes/60)+' hour'+(minutes===60?'':'s'):minutes+' min'}
+const livePlanText=a=>a.plan==='free'?(a.liveLocked?'Free Live talk used · upgrade to continue':'5 min Live talk · one session'):
+  a.liveNextAt?'Live talk break · available '+date(a.liveNextAt):duration(a.liveSeconds)+' Live talk · '+duration(a.liveBreakSeconds)+' break'
 const billNotice=$('#paymentNotice')
 const buyButtons=[...document.querySelectorAll('[data-buy]')]
 const price={student:99,pro:199}
@@ -4133,9 +4142,11 @@ function renderAccount(state){
   const oldTool=tool.value
   options(tool,Object.fromEntries(a.tools.filter(t=>t!=='talk').map(t=>[t,tools[t]])))
   $('#tier').textContent=a.owner?'Business':title(a.plan)+(trial?' trial':'')
-  $('#meter').textContent=a.remaining+' left'
-  $('#allowance').textContent=a.remaining+' / '+a.limit+(free?' chats left':' left this hour')
-  $('#currentPlan').textContent=(a.owner?'Business · Owner access · ₹0':title(a.plan))+' · '+$('#allowance').textContent+
+  $('#meter').textContent=studying?a.remaining+' chats left':(a.liveLocked&&free?'upgrade needed':duration(a.liveSeconds)+' Live')
+  $('#allowance').textContent=studying?a.remaining+' / '+a.limit+(free?' chats left':' left this hour'):livePlanText(a)
+  $('#livePlanNote').textContent=livePlanText(a)
+  $('#currentPlan').textContent=(a.owner?'Business · Owner access · ₹0':title(a.plan))+' · '+a.remaining+' / '+a.limit+' chats'+
+    (free?' left':' left this hour')+' · '+livePlanText(a)+
     (a.nextAt?' · Next chat at '+date(a.nextAt):'')+
     (!free&&!a.owner?' · '+(trial?'Trial ends ':'Access through ')+date(a.expiresAt):'')+
     (a.monthlyId?' · '+title(a.monthlyTier)+' AutoPay '+a.monthlyState:'')
@@ -4169,7 +4180,7 @@ function renderAccount(state){
     chats[1]=[];logs[1]=[]
     if(studying){history=[];log.replaceChildren();showTool()}
   }
-  if(!a.remaining && wanted)off()
+  if(studying && !a.remaining && wanted)off()
 }
 async function refresh(force=false){
   const seq=++revision
@@ -4531,7 +4542,7 @@ function waitLive(peer){
   if(peer.iceGatheringState==='complete')return resolve()
   const finish=()=>{clearTimeout(timer);peer.removeEventListener('icegatheringstatechange',check);resolve()}
   const check=()=>{if(peer.iceGatheringState==='complete')finish()}
-  const timer=setTimeout(finish,4000)
+  const timer=setTimeout(finish,2400)
   peer.addEventListener('icegatheringstatechange',check)
  })
 }
@@ -4556,7 +4567,7 @@ function closeLive(call=liveCall){
  if(!call)return
  const active=liveCall===call
  if(active){liveSettle(call);liveCall=null;wanted=false;hearing=talking=false;liveMouth=0}
- clearTimeout(call.expiry);clearTimeout(call.disconnectTimer);clearInterval(call.frames)
+ clearTimeout(call.expiry);clearTimeout(call.disconnectTimer);clearInterval(call.frames);clearInterval(call.clock)
  try{call.audioMeter?.source.disconnect();call.audioMeter?.stream.getTracks().forEach(track=>track.stop())}catch{}
  call.abort.abort()
  if(call.channel?.readyState==='open')try{call.channel.send(JSON.stringify({event_type:'interaction.cancel'}))}catch{}
@@ -4587,17 +4598,21 @@ async function startLive(){
   if(Context){liveAudioContext||=new Context();liveAudioContext.resume().catch(()=>{})}
  }catch{liveAudioContext=null}
  try{
-  const audio=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:false})
-  call.stream=audio
-  if(liveCall!==call){audio.getTracks().forEach(t=>t.stop());return}
   await liveClosing
   if(liveCall!==call)return
-  // Do not abort the token request; if the user cancels while it is in flight,
-  // release the server lease as soon as its response arrives.
-  const data=await (call.tokenRequest=api('live-start',{language:language.value,history:history.slice(-6)}))
+  // Mic permission and Gemini token setup run together to reduce setup time.
+  const micRequest=navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:false}).then(audio=>{
+   call.stream=audio
+   if(liveCall!==call)audio.getTracks().forEach(t=>t.stop())
+   return audio
+  })
+  const tokenRequest=call.tokenRequest=api('live-start',{language:language.value,history:history.slice(-6)})
+  const [audio,data]=await Promise.all([micRequest,tokenRequest])
+  call.stream=audio
+  if(liveCall!==call){audio.getTracks().forEach(t=>t.stop());return}
   call.sessionId=data.sessionId
   if(liveCall!==call){closeLive(call);return}
-  const peer=call.peer=new RTCPeerConnection()
+  const peer=call.peer=new RTCPeerConnection({iceCandidatePoolSize:1})
   remoteAudio.muted=!$('#voice').checked
   peer.addTrack(audio.getAudioTracks()[0],audio)
   audio.getAudioTracks()[0].onended=()=>{if(liveCall===call){closeLive(call);note.textContent='Microphone disconnected.'}}
@@ -4626,14 +4641,21 @@ async function startLive(){
   await peer.setRemoteDescription({type:'answer',sdp:answer.answer_sdp})
   await channelReady(channel)
   if(liveCall!==call)return
+  const session=await api('live-begin',{sessionId:call.sessionId})
+  if(liveCall!==call){closeLive(call);return}
+  call.expiresAt=Number(session.expiresAt)*1000
   call.opening=false
-  call.expiry=setTimeout(()=>{if(liveCall===call){closeLive(call);note.textContent='Live preview session ended. Start another call to continue.'}},Math.max(1000,(Number(data.seconds)||300)*1000-30000))
+  call.expiry=setTimeout(()=>{if(liveCall===call){closeLive(call);note.textContent='Your Live talk time ended. Start again when your plan allows.'}},Math.max(0,call.expiresAt-Date.now()-500))
+  call.clock=setInterval(()=>{if(liveCall===call)label()},1000)
   call.frames=setInterval(()=>{try{liveCamera(call)}catch{}},2000)
   note.textContent='Live voice connected. Speak naturally; you can interrupt Iris by speaking.'
   label()
  }catch(err){
-  if(liveCall===call){closeLive(call);note.textContent=err.name==='NotAllowedError'?'Allow microphone access to start Live voice.':err.message||'Could not connect to Live voice.'}
-  else closeLive(call)
+  if(liveCall===call){
+   closeLive(call)
+   note.textContent=err.name==='NotAllowedError'?'Allow microphone access to start Live voice.':err.message||'Could not connect to Live voice.'
+   if(err.status===403&&account.plan==='free'&&/upgrade to student or business/i.test(err.message||''))showPlans(err.message)
+  }else closeLive(call)
  }
 }
 function liveText(q){
@@ -4737,7 +4759,9 @@ function label(){
  if(liveCall){
   $('#send').disabled=liveCall.opening
   modelPick.disabled=true
-  status.textContent=liveCall.opening?'Connecting live voice…':hearing?'Listening…':talking?'Speaking · interrupt naturally':liveCall.processing?'Thinking…':'Live · listening'
+  const remaining=liveCall.expiresAt?Math.max(0,Math.ceil((liveCall.expiresAt-Date.now())/1000)):0
+   const clock=liveCall.expiresAt?' · '+String(Math.floor(remaining/60)).padStart(2,'0')+':'+String(remaining%60).padStart(2,'0'):''
+   status.textContent=liveCall.opening?'Connecting live voice…':(hearing?'Listening…':talking?'Speaking · interrupt naturally':liveCall.processing?'Thinking…':'Live · listening')+clock
   mic.textContent='End call';mic.classList.add('on');return
  }
 
@@ -4906,7 +4930,7 @@ function listen(){
 }
 mic.onclick=()=>{
  if(wanted)return off()
- if(!account.remaining){showPlans('Check your chat allowance to continue.');return}
+ if(studying&&!account.remaining){showPlans('Check your chat allowance to continue.');return}
  if(!studying&&account.liveVoice){startLive();return}
  wanted=true;label();note.textContent=bargeIn.checked?'Hands-free interruption enabled. Headphones reduce echo.':'Echo protection is on. Iris resumes listening after speaking; tap Stop speech to interrupt.';listen()
 }
@@ -5053,7 +5077,7 @@ function validate(x){return !!x&&typeof x.title==='string'&&typeof x.speech==='s
 const chats=[[],[]],logs=[Array.from(log.children),[]]
 function modeChange(on){
  if(studying===on)return
- if(on&&account.plan==='free'){showPlans('Choose Student or Pro to open the workspace.');return}
+ if(on&&account.plan==='free'){showPlans('Choose Student or Business to open the workspace.');return}
  if(!on){
    $('#studyPanel').classList.remove('bigNotes')
    $('#expand').textContent='Expand'
