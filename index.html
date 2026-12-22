@@ -1609,6 +1609,7 @@ body.work{--accent:#fff;--border:#292929;--muted:#aaa;--panel:#121212;--bg:black
 .stepPath button{position:relative;flex:1 1 96px;text-align:center;margin:0;overflow-wrap:anywhere}
 .stepPath button+button:before{content:'→';position:absolute;left:-19px;top:calc(50% - 10px);color:#aaa}
 .stepDetail{background:#212121;border-radius:12px;padding:15px;margin:16px 0;line-height:1.65}
+#memoryDialog{width:min(640px,94vw);max-height:88dvh;padding:22px;border:1px solid #ffffff25;border-radius:22px;background:#171920;color:#f5f6fa;box-shadow:0 30px 100px #0009;font:14px/1.55 system-ui}#memoryDialog::backdrop{background:#03050ab8;backdrop-filter:blur(10px)}#memoryDialog header{display:flex;align-items:center;gap:12px}#memoryDialog h2{margin:0;font-size:22px}#memoryDialog header button{margin-left:auto;border:0;border-radius:50%;width:36px;height:36px;background:#ffffff12;color:white;font-size:22px}#memoryDialog textarea{display:block;width:100%;min-height:180px;margin:8px 0;padding:12px;border:1px solid #4b4d57;border-radius:12px;background:#101116;color:#fff;font:14px/1.55 system-ui;resize:vertical}#memoryDialog small{color:#b7bdca}#memoryDialog .memoryActions{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:16px}#memoryDialog .memoryActions button{border:1px solid #ffffff26;border-radius:12px;background:#262a34;color:white;padding:9px 12px;cursor:pointer}#memoryDialog #saveMemory{background:#dff7ee;color:#10231d;border:0;font-weight:650}#memoryDialog #memoryStatus{min-height:1.4em;color:#c6d7ff}
 .decisionBody{display:grid;gap:8px}.decisionBody p{line-height:1.6}.calcControls{display:grid;gap:10px}.calcRow{display:grid;grid-template-columns:minmax(100px,1fr) minmax(130px,2fr) auto;align-items:center;gap:10px}.calcRow input{width:100%;margin:0}.calcOutput{display:block;font-size:22px;font-weight:700;padding:9px 0;color:#dff7ee}.toneControls{display:grid;grid-template-columns:1fr 1fr;gap:12px}.toneControls label{display:grid;gap:5px;color:#eee}.tonePreview{margin-top:12px;padding:16px;background:#202020;border:1px solid #454545;border-radius:12px;white-space:pre-wrap;color:#fff}.kanbanBoard{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.kanbanColumn{min-width:0;padding:9px;border:1px solid #353535;border-radius:12px;background:#191919}.kanbanColumn>strong{font-size:12px;color:#cbd5e5}.kanbanTask{margin-top:8px;padding:9px;background:#252525;border-radius:9px;cursor:grab}.kanbanTask>input{display:inline-block;width:auto;margin:0 7px 0 0}.kanbanTask>span{font-size:13px}.taskActions{display:flex;gap:4px;flex-wrap:wrap}.taskActions button{font-size:11px!important;padding:5px 8px!important}.compareToolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.compareToolbar input[type=search]{flex:1 1 150px;width:auto;background:#191919;color:white;border:1px solid #4a4a4a;border-radius:9px;padding:8px}.compareToolbar label{font-size:11px;color:#ddd}.compareToolbar label input{display:inline-block;width:auto;margin:0}.comparisonWrap{overflow:auto;max-width:100%}.comparisonTable{border-collapse:collapse;width:100%;min-width:430px;font-size:13px}.comparisonTable th,.comparisonTable td{border:1px solid #414141;padding:9px;text-align:left;vertical-align:top}.comparisonTable th{background:#242424}.comparisonTable th button{display:block;font-size:10px!important;padding:3px 6px!important}.comparisonTable .pinned{position:sticky;left:0;background:#202020;z-index:1}.choiceChips{display:flex;gap:8px;flex-wrap:wrap}.choiceChips button[aria-pressed=true]{background:#dff7ee!important;color:#10231d!important;border-color:#78c8aa!important}.diffList{display:grid;gap:10px}.diffChunk{padding:10px;border:1px solid #3b3b3b;border-radius:12px}.diffPanes{display:grid;grid-template-columns:1fr 1fr;gap:8px}.diffPanes pre,.diffOutput{white-space:pre-wrap;overflow-wrap:anywhere;padding:10px;border-radius:8px;font:13px/1.5 ui-monospace,monospace}.diffBefore{background:#3c2024;color:#ffcece}.diffAfter{background:#17372b;color:#d5ffeb}.diffChunk button[aria-pressed=true]{outline:2px solid #8fc2ff}.diffOutput{background:#141414;color:#eee}.pinStage{position:relative;line-height:0;overflow:hidden;border-radius:12px}.pinStage img{display:block;width:100%;height:auto;margin:0}.imagePin{position:absolute!important;display:grid!important;place-items:center;width:30px;height:30px;padding:0!important;margin:-15px 0 0 -15px!important;border-radius:50%!important;border:2px solid white!important;background:#1769e8!important;color:white!important;font-weight:700!important;box-shadow:0 2px 10px #0009}.pinDetail{line-height:1.55;color:#e8edf5}@media(max-width:650px){.kanbanBoard{grid-template-columns:1fr}.diffPanes{grid-template-columns:1fr}.toneControls{grid-template-columns:1fr}.calcRow{grid-template-columns:1fr auto}.calcRow span{grid-column:1/-1}}
 .messageTools{display:flex;gap:7px;margin:5px 0 0}.messageTools button{border:1px solid #ffffff20;border-radius:20px;background:#ffffff0d;color:#cbd5e5;padding:5px 10px;font:12px system-ui;cursor:pointer}
 .projectTabs{display:flex;gap:6px;overflow:auto;padding:4px 0}.projectTabs button[aria-pressed=true]{background:#dff7ee!important;color:#10231d!important}
@@ -1931,12 +1932,21 @@ body,button,input,select,textarea,#plans,#access,#plans button,#access button,#p
 
     <div class="sidebar-bottom">
 
-      <button id="balance" title="View account and plans">Account</button><button id="exportChat" title="Download this conversation as an HTML file">Export chat</button>
+      <button id="balance" title="View account and plans">Account</button><button id="exportChat" title="Download this conversation as an HTML file">Export chat</button><button id="memoryButton" title="Manage long-term personal preferences">Memory</button>
 
     </div>
 
   </aside>
 
+  <dialog id="memoryDialog" aria-labelledby="memoryTitle">
+    <header><button id="closeMemory" aria-label="Close memory settings">×</button><h2 id="memoryTitle">Personal memory</h2></header>
+    <p>Save stable preferences here. This is separate from the current chat, which stays in its conversation history. Nothing is added automatically.</p>
+    <label for="memoryText">Long-term preferences</label>
+    <textarea id="memoryText" rows="9" maxlength="4000" placeholder="One preference per line, such as: Keep explanations concise."></textarea>
+    <small>Up to 20 lines · 4,000 characters · saved to your signed-in account</small>
+    <div class="memoryActions"><button id="reloadMemory">Reload</button><button id="clearMemory">Clear memory</button><button id="saveMemory">Save preferences</button></div>
+    <p id="memoryStatus" role="status"></p>
+  </dialog>
   <div class="overlay" id="overlay"></div>
 
   <!-- MAIN -->
@@ -3838,6 +3848,33 @@ async function authorized(url,opts){
   const token=await signedUser.getIdToken();
   return fetch(url,{...opts,headers:{...opts.headers,Authorization:'Bearer '+token}});
 }
+async function memoryRequest(op,notes){
+  const response=await authorized(API_BASE_URL+'/api/memory',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,notes})});
+  const result=await response.json().catch(()=>({}));
+  if(!response.ok)throw Error(result.error||'Could not update personal memory.');
+  return result;
+}
+async function loadPersonalMemory(){
+  $('memoryStatus').textContent='Loading preferences…';
+  try{const result=await memoryRequest('get');$('memoryText').value=(result.items||[]).join('\\n');$('memoryStatus').textContent=(result.items||[]).length?'Preferences loaded.':'No long-term preferences saved.'}
+  catch(error){$('memoryStatus').textContent=error.message}
+}
+$('memoryButton').onclick=async()=>{if(!$('memoryDialog').open)$('memoryDialog').showModal();await loadPersonalMemory()};
+$('closeMemory').onclick=()=>$('memoryDialog').close();
+$('reloadMemory').onclick=loadPersonalMemory;
+$('saveMemory').onclick=async()=>{
+  const button=$('saveMemory');button.disabled=true;$('memoryStatus').textContent='Saving…';
+  try{const result=await memoryRequest('save',$('memoryText').value);$('memoryText').value=(result.items||[]).join('\\n');$('memoryStatus').textContent='Preferences saved to your account.'}
+  catch(error){$('memoryStatus').textContent=error.message}
+  finally{button.disabled=false}
+};
+$('clearMemory').onclick=async()=>{
+  if(!confirm('Clear all saved personal preferences?'))return;
+  $('memoryStatus').textContent='Clearing…';
+  try{await memoryRequest('clear');$('memoryText').value='';$('memoryStatus').textContent='Long-term memory cleared.'}
+  catch(error){$('memoryStatus').textContent=error.message}
+};
+
 async function refreshAccount(action='account'){
   const seq=++refreshSeq;
   const res=await authorized(API_BASE_URL+'/api/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
