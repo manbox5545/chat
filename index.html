@@ -1609,6 +1609,24 @@ body.work{--accent:#fff;--border:#292929;--muted:#aaa;--panel:#121212;--bg:black
 .stepPath button{position:relative;flex:1 1 96px;text-align:center;margin:0;overflow-wrap:anywhere}
 .stepPath button+button:before{content:'→';position:absolute;left:-19px;top:calc(50% - 10px);color:#aaa}
 .stepDetail{background:#212121;border-radius:12px;padding:15px;margin:16px 0;line-height:1.65}
+#onlineStatus.researching{color:#8db7ff}
+#onlineStatus.researching .online-dot{background:#66a2ff;box-shadow:0 0 0 4px #4c8fff22;animation:researchPulse 1.2s ease-in-out infinite}
+.research-dots{display:inline-block;letter-spacing:2px;margin-left:2px;color:#8db7ff;animation:researchPulse 1s ease-in-out infinite}
+@keyframes researchPulse{50%{opacity:.45;transform:scale(.92)}}
+.workCard .stepPath button:not([aria-pressed="true"]){background:#252525!important;color:#f7f8fa!important;border-color:#505050!important;opacity:1!important;filter:none!important}
+.workCard .stepPath button[aria-pressed="true"],.workCard .stepPath button[aria-pressed="true"]:hover{background:#dff7ee!important;color:#10231d!important;border-color:#78c8aa!important;opacity:1!important;filter:none!important}
+.workCard .stepPath button:focus-visible{outline:3px solid #72b7ff;outline-offset:2px}
+.workCard .quizQuestion{padding:12px;margin:10px 0;border:1px solid #3d3d3d;border-radius:12px;background:#191919}
+.workCard .quizQuestion>strong{margin-bottom:9px;line-height:1.5}
+.workCard .quizOption{display:flex;align-items:flex-start;gap:9px;margin:6px 0;padding:9px 10px;border:1px solid #3b3b3b;border-radius:10px;background:#202020;color:#f4f5f7;cursor:pointer;line-height:1.45}
+.workCard .quizOption input{display:inline-block;flex:0 0 auto;width:auto;margin:3px 0 0}
+.workCard .quizOption.correct{background:#173b2c;color:#e7fff2;border-color:#53bd8c}
+.workCard .quizOption.incorrect{background:#4a2424;color:#fff1f1;border-color:#dc7777}
+.workCard .quizFeedback{display:block;margin:8px 0;color:#e2e7ed}
+.workCard .quizScore{display:block;margin:5px 0 10px;color:#d6deea}
+.workCard .editablePaper{min-height:230px;padding:22px;border:1px solid #d8dde7;border-radius:12px;background:#fff;color:#172033;font:16px/1.65 Georgia,serif;white-space:pre-wrap;overflow-wrap:anywhere;outline:0}
+.workCard .editablePaper:focus{border-color:#76a8f5;box-shadow:0 0 0 3px #76a8f533}
+@media(prefers-reduced-motion:reduce){.research-dots,#onlineStatus.researching .online-dot{animation:none}}
 @media(max-width:650px){.stepPath{flex-direction:column;gap:17px}.stepPath button{flex:auto}.stepPath button+button:before{content:'↓';left:48%;top:-19px}.workCard{padding:12px}.workActions button{padding:8px}}
 </style></head>
 
@@ -1935,7 +1953,7 @@ body,button,input,select,textarea,#plans,#access,#plans button,#access button,#p
 
           aria-label="Open chat history"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M4 6h16M4 12h12M4 18h16"/></svg></button>
 
-        <div class="modes"><button id="chatMode">Chat</button><button id="modeSwitch">Work</button></div><select id="workspace" aria-label="Work mode"><option value="general">General</option><option value="coding">Coding</option><option value="learning">Learning</option></select>
+        <div class="modes"><button id="chatMode">Chat</button><button id="modeSwitch">Work</button></div><select id="workspace" aria-label="Work mode"><option value="general">General</option><option value="coding">Coding</option><option value="learning">Learning</option><option value="research">Research</option><option value="quiz">Quiz</option><option value="planning">Plan &amp; Ideas</option></select>
 
       </div>
 
@@ -2492,10 +2510,14 @@ function setStatus(text, online = true) {
   const status = $('onlineStatus');
   if (!status) return;
   status.replaceChildren();
+  status.classList.toggle('researching',text==='Researching this');
   const dot = document.createElement('span');
   dot.className = 'online-dot';
   if (!online) dot.style.background = '#ff7777';
   status.append(dot, document.createTextNode(text));
+  if(text==='Researching this'){
+    const pulse=document.createElement('span');pulse.className='research-dots';pulse.textContent='•••';pulse.setAttribute('aria-hidden','true');status.append(pulse);
+  }
 }
 function showToast(message, duration = 4200) {
   const toast = $('mpoxelToast');
@@ -2643,7 +2665,7 @@ function addNode(parent,tag,label=''){
   el.textContent=label; parent.append(el); return el;
 }
 const workspace=$('workspace');
-workspace.value=['coding','learning'].includes(mpoxelStorage.getItem('work.tool'))?mpoxelStorage.getItem('work.tool'):'general';
+workspace.value=['coding','learning','research','quiz','planning'].includes(mpoxelStorage.getItem('work.tool'))?mpoxelStorage.getItem('work.tool'):'general';
 workspace.onchange=()=>{
   mpoxelStorage.setItem('work.tool',workspace.value);
   if(!messages.length && !streamingReply) renderMessages();
@@ -2655,6 +2677,9 @@ const samples={
     ['Connect securely','For HTTPS, the browser checks the server certificate and establishes an encrypted connection.'],
     ['Request the page','The browser sends an HTTP request. The server responds with content such as HTML.'],
     ['Draw the page','The browser parses the HTML, loads resources, calculates layout and paints pixels.']]},
+  research:{type:'diagram',title:'A clear research path',steps:[['Ask','Turn a broad question into a focused query.'],['Check sources','Compare dates, evidence and who published each source.'],['Summarise','Separate supported facts from uncertainty.']]},
+  quiz:{type:'quiz',title:'Quick check: web basics',questions:[{question:'What does HTTPS mainly protect?',options:['The connection between a browser and a website','A device from every virus','A website from all outages'],answer:0,why:'HTTPS encrypts and authenticates the browser-to-site connection.'},{question:'Which one is a browser?',options:['Firefox','HTML','Wi-Fi'],answer:0,why:'Firefox is browser software that opens web pages.'},{question:'What is a URL?',options:['A web address','A password manager','A programming loop'],answer:0,why:'A URL identifies the location of a resource on the web.'}]},
+  planning:{type:'document',title:'A sample 7-day learning plan',content:'GOAL\nLearn the basics of HTML in one week.\n\nDAY 1 · Page structure\n• Build a simple page with a heading and paragraph.\n\nDAY 2 · Links and images\n• Add one link and one image with useful alt text.\n\nNEXT STEPS\n• Practise for 20 minutes each day.\n• Review and adjust the plan at the end of the week.'},
   general:{type:'slider',title:'Distance at 60 km/h',max:10,rate:60,input:'hours',output:'km'}
 };
 function workWelcome(welcome,heading,paragraph){
@@ -2662,6 +2687,9 @@ function workWelcome(welcome,heading,paragraph){
   const [title,description,action,prompt]={
     coding:['Code playground','Edit a working example or describe what you want to build.','Try a counter','Build a responsive pricing card with a monthly / yearly switch in HTML.'],
     learning:['Learn visually','Explore a process one step at a time or change values to see what happens.','Explore a diagram','Explain the water cycle with a diagram I can step through.'],
+    research:['Live web research','Search current information and get source links in the answer.','Try source research','Research recent changes to electric vehicle battery recycling and cite sources.'],
+    quiz:['Knowledge check','Take a short topic quiz and review your score with explanations.','Start a quiz','Quiz me on how browsers load a web page.'],
+    planning:['Ideas & plans','Build an editable page you can copy or print.','Try a plan page','Create a simple 7-day plan to learn basic HTML.'],
     general:['What are we working on?','Compare data, simulate a change or explore an idea.','Try a slider','Chart these monthly visits: April 420, May 680, June 930.']
   }[mode];
   heading.textContent=title;paragraph.textContent=description;
@@ -2674,6 +2702,53 @@ function workWelcome(welcome,heading,paragraph){
   };
   addNode(choices,'button','Example prompt').onclick=()=>{
     $('messageInput').value=prompt;$('messageInput').dispatchEvent(new Event('input'));$('messageInput').focus();
+  };
+}
+function documentCard(card,v){
+  const page=addNode(card,'article');page.className='editablePaper';page.contentEditable='true';page.spellcheck=true;
+  page.setAttribute('role','textbox');page.setAttribute('aria-multiline','true');page.setAttribute('aria-label','Editable plan or ideas page');
+  page.textContent=v.draft??v.content;
+  const actions=addNode(card,'div');actions.className='workActions';
+  const copy=addNode(actions,'button','Copy text'),print=addNode(actions,'button','Print page');
+  const status=addNode(card,'small','Click the page to edit. Your changes stay with this chat.');
+  let saveTimer;
+  page.addEventListener('input',()=>{v.draft=page.innerText;status.textContent='Edits saved in this chat';clearTimeout(saveTimer);saveTimer=setTimeout(()=>persistState(),250)});
+  copy.onclick=async()=>{
+    try{await navigator.clipboard.writeText(page.innerText);status.textContent='Copied to clipboard.'}
+    catch{status.textContent='Select the page text and use your device’s copy command.'}
+  };
+  print.onclick=()=>{
+    const win=window.open('','_blank');
+    if(!win){showToast('Allow pop-ups to print this page.');return}
+    win.opener=null;win.document.open();
+    win.document.write('<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Printable plan</title><style>body{font:16px/1.65 -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;color:#172033;margin:32px auto;max-width:760px;padding:0 28px}h1{font-size:26px;margin:0 0 22px}pre{font:inherit;white-space:pre-wrap;overflow-wrap:anywhere;margin:0}@page{size:A4;margin:18mm}@media print{body{margin:0;max-width:none;padding:0}}</style></head><body><main><h1></h1><pre></pre></main></body></html>');
+    win.document.close();win.document.querySelector('h1').textContent=v.title;win.document.querySelector('pre').textContent=page.innerText;
+    win.focus();setTimeout(()=>win.print(),150);
+  };
+}
+function quizCard(card,v){
+  const questions=v.questions.slice(0,10);v.answers=v.answers&&typeof v.answers==='object'?v.answers:{};
+  const score=addNode(card,'small',v.submitted?'Score: '+v.score+' / '+questions.length:'Choose one answer for each question, then check your score.');
+  score.className='quizScore';
+  questions.forEach((q,i)=>{
+    const section=addNode(card,'section');section.className='quizQuestion';
+    addNode(section,'strong',(i+1)+'. '+q.question);
+    const options=addNode(section,'div');options.className='quizOptions';
+    q.options.forEach((label,j)=>{
+      const row=document.createElement('label');row.className='quizOption';
+      const radio=document.createElement('input');radio.type='radio';radio.name='mpoxel-quiz-'+v.title.replace(/[^a-z0-9]/gi,'')+'-'+i;radio.value=String(j);radio.checked=Number(v.answers[i])===j&&Object.prototype.hasOwnProperty.call(v.answers,i);radio.disabled=!!v.submitted;
+      radio.addEventListener('change',()=>{v.answers[i]=j;persistState()});
+      row.append(radio,document.createTextNode(label));options.append(row);
+      if(v.submitted&&j===q.answer)row.classList.add('correct');
+      if(v.submitted&&Number(v.answers[i])===j&&j!==q.answer)row.classList.add('incorrect');
+    });
+    if(v.submitted){const why=addNode(section,'small',Number(v.answers[i])===q.answer?'Correct. '+(q.why||''):('Review: '+(q.why||'Try this question again.')));why.className='quizFeedback'}
+  });
+  const check=addNode(card,'button',v.submitted?'Quiz submitted':'Check answers');check.disabled=!!v.submitted;
+  check.onclick=()=>{
+    const missing=questions.some((_,i)=>!Object.prototype.hasOwnProperty.call(v.answers,i));
+    if(missing){showToast('Answer every question before checking your score.');return}
+    v.score=questions.reduce((total,q,i)=>total+(Number(v.answers[i])===q.answer?1:0),0);v.submitted=true;persistState();renderMessages();
   };
 }
 function diagram(card,v){
@@ -2745,6 +2820,8 @@ function readVisual(reply){
       (v.type==='chart' && Array.isArray(v.items) && v.items.length && v.items.every(i=>Array.isArray(i)&&typeof i[0]==='string'&&Number.isFinite(i[1])&&i[1]>=0)) ||
       (v.type==='slider' && [v.max,v.rate].every(Number.isFinite) && v.max>0 && Number.isFinite(v.max*v.rate)) ||
       (v.type==='quiz' && Array.isArray(v.options) && v.options.length>=2 && v.options.length<=6 && v.options.every(x=>typeof x==='string') && Number.isInteger(v.answer) && v.options[v.answer]) ||
+      (v.type==='quiz' && Array.isArray(v.questions) && v.questions.length>=2 && v.questions.length<=10 && v.questions.every(q=>q&&typeof q.question==='string'&&q.question.trim()&&Array.isArray(q.options)&&q.options.length>=2&&q.options.length<=6&&q.options.every(x=>typeof x==='string')&&Number.isInteger(q.answer)&&q.options[q.answer]&&(q.why===undefined||typeof q.why==='string'))) ||
+      (v.type==='document' && typeof v.content==='string' && v.content.trim() && v.content.length<=8000) ||
       (v.type==='image' && typeof v.prompt==='string' && v.prompt.trim())
     )) reply.visual=v;
   } catch {}
@@ -2756,6 +2833,8 @@ function drawVisual(parent,message){
   addNode(card,'strong',v.title);
   if(v.type==='diagram') return diagram(card,v);
   if(v.type==='editor') return playground(card,v);
+  if(v.type==='document') return documentCard(card,v);
+  if(v.type==='quiz'&&Array.isArray(v.questions)) return quizCard(card,v);
   if(v.type==='chart'){
     const items=v.items.slice(0,12);
     const max=Math.max(1,...items.map(i=>i[1]));
@@ -3052,20 +3131,25 @@ function fileToBase64(file) {
     reader.readAsDataURL(file);
   });
 }
+function isResearchRequest(text){
+  return workMode && (workspace.value==='research' || /\b(?:research|web search|search (?:the )?web|look up (?:online|on the web)|find (?:current|latest)|latest (?:news|information|prices|updates)|current (?:news|information|prices|weather|updates))\b/i.test(String(text||'')));
+}
 async function sendChatRequest({ text, attachments }) {
   const useVisuals=workMode;
   const tool=workspace.value;
-  const requestedQuiz=/\b(quiz|mcqs?|test me|ask me|practice questions)\b|प्रश्नोत्तरी/i.test(text);
+  const requestedQuiz=tool==='quiz'||/\b(quiz|mcqs?|test me|ask me|practice questions)\b|प्रश्नोत्तरी/i.test(text);
   const response = await aiFetch(API_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'Accept': 'text/event-stream' },
     cache: 'no-store',
     body: JSON.stringify({
-      appSource:'mpoxel', work:useVisuals, tool, requestedQuiz,
+      appSource:'mpoxel', work:useVisuals, tool, requestedQuiz, research:isResearchRequest(text),
       messages:messages.slice(-10).map(item=>({
         role:item.role==='assistant'?'assistant':'user',
         content:((item.text || '')+(item.visual?.type==='editor'?'\n'+(item.visual.draft??item.visual.source):
-          item.visual?.type==='diagram'?'\n'+JSON.stringify(item.visual.steps):'')).slice(0,8000)
+          item.visual?.type==='diagram'?'\n'+JSON.stringify(item.visual.steps):
+          item.visual?.type==='document'?'\n'+(item.visual.draft??item.visual.content):
+          item.visual?.type==='quiz'?'\n'+JSON.stringify(item.visual):'')).slice(0,8000)
       })).filter(item=>item.content.trim()),
       attachments
     })
@@ -3308,7 +3392,7 @@ async function sendMessage(event) {
     if (!wantsExample && isImageGenerationRequest(sentText) && !attachments.length) {
       await sendImageGenerationRequest(sentText);
     } else {
-      setStatus('Thinking…');
+      setStatus(isResearchRequest(sentText)?'Researching this':'Thinking…');
       await sendChatRequest({ text: sentText, attachments });
     }
     selectedFiles.forEach(item => URL.revokeObjectURL(item.previewUrl));
