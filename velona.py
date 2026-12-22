@@ -1,4 +1,5 @@
 """The shared text completion provider. Configuration never comes from a browser."""
+import logging
 import os
 
 import openai
@@ -7,10 +8,12 @@ BASE_URL = "https://velona.in"
 MODEL = "openai/gpt-6-luna"
 MAX_TOKENS = 500
 MAX_MESSAGES = 10
+MAX_CODING_CHUNKS = 4
 PROMPTS = {
     "mpoxel": "You are MPOXEL AI, the official assistant for MPOXEL (mpoxel.in).",
     "iris": "You are IRIS AI, an intelligent personal assistant.",
 }
+logger = logging.getLogger(__name__)
 
 
 class Failure(Exception):
@@ -44,9 +47,52 @@ def conversation(data):
     return source, messages
 
 
-def complete(source, messages, *, instructions="", parts=None):
+def _visible_text(value):
+    """Return only user-facing text; never surface a model's reasoning field."""
+    if isinstance(value, str):
+        return value
+    if not isinstance(value, list):
+        return ""
+    pieces = []
+    for item in value:
+        if isinstance(item, dict):
+            text = item.get("text")
+        else:
+            text = getattr(item, "text", None)
+        if isinstance(text, str):
+            pieces.append(text)
+    return "".join(pieces)
+
+
+def _stream_completion(client, messages):
+    stream = client.chat.completions.create(
+        model=MODEL,
+        messages=messages,
+        max_tokens=MAX_TOKENS,
+        reasoning_effort="low",
+        stream=True,
+    )
+    pieces = []
+    finish_reason = None
+    try:
+        for chunk in stream:
+            for choice in getattr(chunk, "choices", []) or []:
+                delta = getattr(choice, "delta", None)
+                if delta is not None:
+                    text = _visible_text(getattr(delta, "content", None))
+                    if text:
+                        pieces.append(text)
+                if getattr(choice, "finish_reason", None):
+                    finish_reason = choice.finish_reason
+    finally:
+        stream.close()
+    return "".join(pieces), finish_reason
+
+
+def complete(source, messages, *, instructions="", parts=None, continue_on_length=False):
     if not configured():
         raise Failure(503, "The chat provider is not configured. Choose Gemini or contact support.")
+
     # Any extra instructions and file parts are assembled by the server.
     history = [dict(item) for item in messages[-MAX_MESSAGES:]]
     if parts:
@@ -55,13 +101,35 @@ def complete(source, messages, *, instructions="", parts=None):
     if instructions:
         request.append({"role": "system", "content": instructions})
     request.extend(history)
+
+    output_parts = []
+    finish_reason = None
+    max_calls = MAX_CODING_CHUNKS if continue_on_length else 1
     try:
-        # The SDK appends /chat/completions to Velona's versioned API root.
-        with openai.OpenAI(api_key=os.environ["VELONA_API_KEY"].strip(),
-                           base_url=BASE_URL + "/v1", timeout=45.0, max_retries=0) as client:
-            result = client.chat.completions.create(
-                model=MODEL, messages=request, max_tokens=MAX_TOKENS)
-        content = result.choices[0].message.content
+        # Streaming lets reasoning models return visible text after their thinking phase.
+        # Keep each paid completion at the 500-token ceiling.
+        with openai.OpenAI(
+            api_key=os.environ["VELONA_API_KEY"].strip(),
+            base_url=BASE_URL + "/v1",
+            timeout=100.0,
+            max_retries=0,
+        ) as client:
+            for call_index in range(max_calls):
+                segment, finish_reason = _stream_completion(client, request)
+                if segment:
+                    output_parts.append(segment)
+                if finish_reason != "length" or not segment or call_index + 1 >= max_calls:
+                    break
+                # Coding answers get bounded 500-token continuation requests only when
+                # the provider explicitly says the previous part hit its output limit.
+                request.extend([
+                    {"role": "assistant", "content": "".join(output_parts)},
+                    {"role": "user", "content": (
+                        "Continue exactly where your previous answer stopped. Do not repeat "
+                        "earlier text. Finish the current code or explanation, close any open "
+                        "code fence, and return only the continuation."
+                    )},
+                ])
     except openai.RateLimitError:
         raise Failure(429, "The chat provider is busy. Wait a moment and retry.") from None
     except openai.APITimeoutError:
@@ -77,6 +145,13 @@ def complete(source, messages, *, instructions="", parts=None):
         raise Failure(503 if exc.status_code in (401, 402, 403, 404) else 502, msg) from None
     except (openai.OpenAIError, OSError, ImportError, IndexError, AttributeError, TypeError, ValueError):
         raise Failure(502, "The chat provider did not return a usable answer.") from None
-    if not isinstance(content, str) or not content.strip():
-        raise Failure(502, "The chat provider returned an empty answer.")
-    return content.strip()
+
+    content = "".join(output_parts).strip()
+    if not content:
+        logger.warning("Velona returned empty user-visible text; finish_reason=%s", finish_reason or "unknown")
+        raise Failure(502, "The AI model did not return visible text. Try a shorter prompt or Gemini.")
+    if finish_reason == "length":
+        content += (
+            "\n\n[The response reached its output limit. Ask “continue” to receive the rest.]"
+        )
+    return content
