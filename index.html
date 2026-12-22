@@ -4584,7 +4584,7 @@ async function startLive(){
  liveCall=call;wanted=true;note.textContent='Connecting to Gemini Live…';sourcePanel(null);label()
  try{
   const Context=window.AudioContext||window.webkitAudioContext
-  if(Context){liveAudioContext=new Context();liveAudioContext.resume().catch(()=>{})}
+  if(Context){liveAudioContext||=new Context();liveAudioContext.resume().catch(()=>{})}
  }catch{liveAudioContext=null}
  try{
   const audio=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:false})
