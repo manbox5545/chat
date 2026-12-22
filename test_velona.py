@@ -94,6 +94,13 @@ class ChatTests(unittest.TestCase):
         self.assertEqual(self.chat['openaiUsed'],1)
         self.assertEqual(len(self.iris['hour']),1)
 
+    def test_coding_guide_requests_html_validation(self):
+        guide = server.work_guide('coding',False)
+        self.assertIn('attribute quote',guide)
+        self.assertIn('each referenced DOM id exists',guide)
+        self.assertIn('event listener attaches to an existing element',guide)
+        self.assertIn('500-token response budget',guide)
+
     def test_coding_continues_only_after_length_finish(self):
         self.truncate_first = True
         self.assertEqual(self.post('mpoxel',work=True,tool='coding'), {'reply':'first second'})
