@@ -3083,6 +3083,17 @@ function prepareReply(reply,mode,requestedQuiz){
       const language=rawLanguage==='react'?'jsx':rawLanguage==='py'?'python':rawLanguage;
       reply.visual={type:'editor',lang:language,source:match[2],title:'Code playground'};
       reply.text=reply.text.replace(match[0],'').trim() || 'Edit the example below and press Run.';
+    }else{
+      const raw=String(reply.text||'').trim();
+      const language=/^(?:<!doctype html\b|<html\b)/i.test(raw)?'html':
+        /^<svg\b/i.test(raw)?'svg':
+        /^(?:from\s+\w+\s+import\b|def\s+\w+\s*\(|print\s*\()/m.test(raw)?'python':
+        /<[A-Z][A-Za-z0-9]*(?:\s|\/?>)/.test(raw)?'jsx':
+        /^(?:(?:const|let|var|function)\s+\w+|document\.|console\.|class\s+\w+\s*\{)/m.test(raw)?'javascript':'';
+      if(language){
+        reply.visual={type:'editor',lang:language,source:raw,title:'Code playground'};
+        reply.text='Edit, run, or download the complete source below.';
+      }
     }
   }
   if(mode==='learning' && !reply.visual){
