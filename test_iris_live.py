@@ -25,7 +25,7 @@ class LiveTests(unittest.TestCase):
     def start(self, owner=False):
         with patch.object(iris_live, 'mint',
                           return_value={'interactionId': 'abc', 'authToken': 'temporary'}):
-            return self.handle('live-start', {'language': 'Hinglish'}, owner=owner)
+            return self.handle('live-start', {'language': 'English'}, owner=owner)
 
     def test_normal_free_user_can_start_and_each_turn_costs_one_free_chat(self):
         sid = self.start()['sessionId']
