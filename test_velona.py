@@ -22,6 +22,7 @@ class ChatTests(unittest.TestCase):
         self.calls = []
         self.status = 200
         self.answer = "Hello!"
+        self.truncate_first = False
         self.identity = ('u', False)
         self.owner_uid = 'u'
         self.messages = [dict(role='user', content='Hello')]
@@ -29,12 +30,30 @@ class ChatTests(unittest.TestCase):
         def send(client, request, **kwargs):
             self.assertEqual(str(request.url), 'https://velona.in/v1/chat/completions')
             self.assertEqual(request.headers['Authorization'], 'Bearer local-test-only')
-            self.calls.append(json.loads(request.content))
+            params = json.loads(request.content)
+            self.calls.append(params)
+            if self.status != 200:
+                return httpx.Response(self.status,
+                    json={'error': {'message':'local-test-only private diagnostic'}}, request=request)
+            if params.get('stream'):
+                answer, finish = self.answer, 'stop'
+                if self.truncate_first and len(self.calls) == 1:
+                    answer, finish = 'first', 'length'
+                elif self.truncate_first:
+                    answer, finish = ' second', 'stop'
+                frames = [
+                    {'id':'offline','object':'chat.completion.chunk','created':self.now,
+                     'model':velona.MODEL,'choices':[{'index':0,'delta':{'content':answer},
+                                                       'finish_reason':None}]},
+                    {'id':'offline','object':'chat.completion.chunk','created':self.now,
+                     'model':velona.MODEL,'choices':[{'index':0,'delta':{},'finish_reason':finish}]},
+                ]
+                raw = ''.join('data: '+json.dumps(frame)+'\n\n' for frame in frames)+'data: [DONE]\n\n'
+                return httpx.Response(self.status, content=raw.encode(),
+                                      headers={'content-type':'text/event-stream'}, request=request)
             body = {'choices': [{'index':0,'message':{'role':'assistant','content':self.answer},
                                  'finish_reason':'stop'}], 'id':'offline','model':velona.MODEL,
                     'created':self.now, 'object':'chat.completion'}
-            if self.status != 200:
-                body = {'error': {'message':'local-test-only private diagnostic'}}
             return httpx.Response(self.status, json=body, request=request)
 
         def transact(identity, action, data):
@@ -70,10 +89,19 @@ class ChatTests(unittest.TestCase):
                                ('mpoxel','You are MPOXEL AI, the official assistant for MPOXEL (mpoxel.in).')]:
             self.assertEqual(self.post(source,messages=turns,max_tokens=8000), {'reply':'Hello!'})
             self.assertEqual(self.calls[-1], {
-                'model':'openai/gpt-6-luna', 'max_tokens':500,
+                'model':'openai/gpt-6-luna', 'max_tokens':500, 'reasoning_effort':'low', 'stream':True,
                 'messages':[dict(role='system',content=prompt),*turns[-10:]]})
         self.assertEqual(self.chat['openaiUsed'],1)
         self.assertEqual(len(self.iris['hour']),1)
+
+    def test_coding_continues_only_after_length_finish(self):
+        self.truncate_first = True
+        self.assertEqual(self.post('mpoxel',work=True,tool='coding'), {'reply':'first second'})
+        self.assertEqual(len(self.calls),2)
+        self.assertTrue(all(call['max_tokens']==500 for call in self.calls))
+        self.assertTrue(all(call['stream'] is True for call in self.calls))
+        self.assertEqual(self.calls[1]['messages'][-2], {'role':'assistant','content':'first'})
+        self.assertEqual(self.calls[1]['messages'][-1]['role'],'user')
 
     def test_input_validation(self):
         for invalid in ('other',None,True,[]):
@@ -107,11 +135,14 @@ class ChatTests(unittest.TestCase):
     def test_iris_ui_voice_and_notebook(self):
         self.answer = json.dumps({'answer':'Light','speech':'Light hai','mood':'happy',
                                   'notes':[['Energy','Light carries energy.']], 'title':'Optics'})
-        data = self.post('iris',includeIrisDetails=True,tool='notebook',language='Hinglish')
+        with patch.object(iris.iris_ai,'reply',return_value={
+                'answer':'Light','speech':'Light hai','lesson':{'title':'Optics'}}):
+            data = self.post('iris',model='gemini-3.5-flash-lite',
+                             includeIrisDetails=True,tool='notebook',language='Hinglish')
         self.assertEqual(data['reply'],'Light')
         self.assertEqual(data['speech'],'Light hai')
         self.assertEqual(data['lesson']['title'],'Optics')
-        self.assertEqual(self.calls[-1]['max_tokens'],500)
+        self.assertFalse(self.calls)
 
     def test_shared_owner_and_explicit_free_plan_protection(self):
         self.chat, self.iris = {}, {}
