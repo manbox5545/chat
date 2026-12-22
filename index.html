@@ -2983,6 +2983,7 @@ function zipStore(files){
 }
 function codeAsHtml(code,lang){
   if(lang==='html')return code;
+  if(lang==='jsx'||lang==='react'||lang==='python'||lang==='py')return codePreview(code,lang==='react'?'jsx':lang==='py'?'python':lang);
   if(lang==='svg')return '<!doctype html><meta charset="utf-8"><main style="min-height:100vh;display:grid;place-items:center">'+code+'</main>';
   if(lang==='css')return '<!doctype html><meta charset="utf-8"><style>'+code+'</style><h1>CSS preview</h1><p>Update your styles and download this HTML.</p>';
   const safe=String(code).replace(/<\/script/gi,'<\\/script');
@@ -2990,11 +2991,25 @@ function codeAsHtml(code,lang){
   return '<!doctype html><meta charset="utf-8"><style>body{font:16px system-ui;padding:20px}</style><pre id="out"></pre><script>console.log=(...x)=>document.querySelector("#out").textContent+=x.join(" ")+"\\n";'+safe+closeScript;
 }
 function codePreview(source,lang){
-  const boot='window.onerror=(msg)=>{const el=document.createElement("pre");el.textContent=msg;document.body.append(el)};console.log=(...args)=>{const el=document.createElement("pre");el.textContent=args.map(x=>typeof x==="object"?JSON.stringify(x):String(x)).join(" ");document.body.append(el)};';
-  const safe=String(source).replace(/<\/script/gi,'<\\/script');
   const closeScript='<' + String.fromCharCode(47) + 'script>';
+  const scriptTag=url=>'<script src="'+url+'">'+closeScript;
+  const safe=String(source).replace(/<\/script/gi,'<\\/script');
+  if(lang==='jsx'||lang==='react'){
+    const encoded=btoa(unescape(encodeURIComponent(String(source))));
+    const policy="default-src 'none'; script-src 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'";
+    const boot='window.addEventListener("load",()=>{try{const raw=atob("'+encoded+'");const bytes=Uint8Array.from(raw,c=>c.charCodeAt(0));const source=new TextDecoder().decode(bytes);const built=Babel.transform(source,{presets:["react"]}).code;const script=document.createElement("script");script.textContent="const React=window.React;const ReactDOM=window.ReactDOM;const root=ReactDOM.createRoot(document.getElementById(\\"root\\"));"+built;document.body.append(script)}catch(e){document.getElementById("status").textContent="Preview failed: "+String(e)}});';
+    return '<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="'+policy+'"><style>body{font:15px system-ui;background:white;color:#172033;padding:16px}#status{color:#58677e}</style><div id="root"></div><p id="status">Loading React preview…</p>'+scriptTag('https://cdn.jsdelivr.net/npm/react@18/umd/react.production.min.js')+scriptTag('https://cdn.jsdelivr.net/npm/react-dom@18/umd/react-dom.production.min.js')+scriptTag('https://cdn.jsdelivr.net/npm/@babel/standalone@7.26.10/babel.min.js')+'<script>'+boot+closeScript;
+  }
+  if(lang==='python'||lang==='py'){
+    const encoded=btoa(unescape(encodeURIComponent(String(source))));
+    const policy="default-src 'none'; script-src 'unsafe-inline' https://cdn.jsdelivr.net 'wasm-unsafe-eval'; connect-src https://cdn.jsdelivr.net; worker-src blob:; style-src 'unsafe-inline'; img-src data: blob:; base-uri 'none'; form-action 'none'";
+    const boot='const raw=atob("'+encoded+'");const bytes=Uint8Array.from(raw,c=>c.charCodeAt(0));const source=new TextDecoder().decode(bytes);async function run(){const status=document.getElementById("status"),image=document.getElementById("chart");try{status.textContent="Loading Python and Matplotlib…";const pyodide=await loadPyodide({indexURL:"https://cdn.jsdelivr.net/pyodide/v0.26.2/full/"});await pyodide.loadPackage("matplotlib");status.textContent="Running Python…";await pyodide.runPythonAsync(source);const encodedImage=pyodide.runPython("import io, base64, matplotlib.pyplot as plt\\n_buffer=io.BytesIO()\\nplt.gcf().savefig(_buffer, format=\\'png\\', bbox_inches=\\'tight\\')\\nbase64.b64encode(_buffer.getvalue()).decode(\\'ascii\\')");image.src="data:image/png;base64,"+encodedImage;status.textContent="Python chart ready."}catch(error){status.textContent="Python preview error: "+String(error)}}run();';
+    return '<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="'+policy+'"><style>body{font:15px system-ui;background:white;color:#172033;padding:16px}#chart{display:block;max-width:100%;height:auto;margin-top:10px}#status{white-space:pre-wrap;color:#58677e}</style><p id="status">Starting Python…</p><img id="chart" alt="Python-generated chart"><script src="https://cdn.jsdelivr.net/pyodide/v0.26.2/full/pyodide.js">'+closeScript+'<script>'+boot+closeScript;
+  }
+  const boot='window.onerror=(msg)=>{const el=document.createElement("pre");el.textContent=msg;document.body.append(el)};console.log=(...args)=>{const el=document.createElement("pre");el.textContent=args.map(x=>typeof x==="object"?JSON.stringify(x):String(x)).join(" ");document.body.append(el)};';
   let body=lang==='html'||lang==='svg'?source:lang==='css'?'<style>'+source+'</style><h1>CSS preview</h1>':'<script>'+boot+safe+closeScript;
-  return '<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; img-src data:; base-uri \'none\'; form-action \'none\'"><style>body{font:15px system-ui;background:white;color:black}pre{white-space:pre-wrap}</style><body>'+body;
+  const policy="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'";
+  return '<!doctype html><meta http-equiv="Content-Security-Policy" content="'+policy+'"><style>body{font:15px system-ui;background:white;color:black}pre{white-space:pre-wrap}</style><body>'+body;
 }
 function playground(card,v){
   const input=addNode(card,'textarea');input.value=v.draft??v.source;input.spellcheck=false;
@@ -3032,9 +3047,11 @@ function prepareReply(reply,mode,requestedQuiz){
   readVisual(reply);
   if(reply.visual?.type==='quiz' && !requestedQuiz) delete reply.visual;
   if(mode==='coding'){
-    const match=reply.text.match(/^\x60{3}(html|javascript|js|css|svg)\s*\n([\s\S]*?)^\x60{3}\s*$/im);
+    const match=reply.text.match(/^\x60{3}(html|javascript|js|css|svg|jsx|react|python|py)\s*\n([\s\S]*?)^\x60{3}\s*$/im);
     if(match){
-      reply.visual={type:'editor',lang:match[1].toLowerCase(),source:match[2],title:'Code playground'};
+      const rawLanguage=match[1].toLowerCase();
+      const language=rawLanguage==='react'?'jsx':rawLanguage==='py'?'python':rawLanguage;
+      reply.visual={type:'editor',lang:language,source:match[2],title:'Code playground'};
       reply.text=reply.text.replace(match[0],'').trim() || 'Edit the example below and press Run.';
     }
   }
