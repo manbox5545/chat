@@ -135,7 +135,8 @@ class ChatTests(unittest.TestCase):
     def test_iris_ui_voice_and_notebook(self):
         self.answer = json.dumps({'answer':'Light','speech':'Light hai','mood':'happy',
                                   'notes':[['Energy','Light carries energy.']], 'title':'Optics'})
-        with patch.object(iris.iris_ai,'reply',return_value={\n                'answer':'Light','speech':'Light hai','lesson':{'title':'Optics'}}):
+        with patch.object(iris.iris_ai,'reply',return_value={
+                'answer':'Light','speech':'Light hai','lesson':{'title':'Optics'}}):
             data = self.post('iris',model='gemini-3.5-flash-lite',
                              includeIrisDetails=True,tool='notebook',language='Hinglish')
         self.assertEqual(data['reply'],'Light')
