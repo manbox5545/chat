@@ -39,7 +39,7 @@ class LiveTests(unittest.TestCase):
         self.assertEqual(self.a['freeUsed'], 1)
 
     def test_paid_user_each_completed_turn_costs_one_hourly_chat(self):
-        self.a['plan'] = 'student'
+        self.a.update(plan='student', expiresAt=20000)
         sid = self.start()['sessionId']
         self.handle('live-turn', {'sessionId': sid, 'sequence': 1,
                                   'question': 'one', 'answer': 'answer'})
@@ -57,7 +57,7 @@ class LiveTests(unittest.TestCase):
             mint.assert_not_called()
 
     def test_paid_user_cannot_start_at_hourly_limit(self):
-        self.a.update(plan='student', hour=[self.now] * 50)
+        self.a.update(plan='student', expiresAt=20000, hour=[self.now] * 50)
         with patch.object(iris_live, 'mint') as mint:
             with self.assertRaises(iris_live.accounts.Denied):
                 self.start()
@@ -76,7 +76,7 @@ class LiveTests(unittest.TestCase):
         self.assertEqual(self.describe(self.a, self.now, True)['remaining'], 100)
 
     def test_duplicate_turn_and_memory_epoch(self):
-        self.a['plan'] = 'student'
+        self.a.update(plan='student', expiresAt=20000)
         sid = self.start()['sessionId']
         turn = {'sessionId': sid, 'sequence': 1, 'question': 'hello', 'answer': 'hi'}
         self.handle('live-turn', turn)
@@ -106,7 +106,7 @@ class LiveTests(unittest.TestCase):
     def test_failed_token_mint_releases_session_lease(self):
         with patch.object(iris_live, 'mint', side_effect=iris_live.Failure('unavailable')):
             with self.assertRaises(iris_live.Failure):
-                self.start()
+                self.handle('live-start', {'language': 'English'})
         self.assertNotIn('live', self.a)
 
     def test_live_voice_is_advertised_to_every_plan(self):
