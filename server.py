@@ -218,7 +218,7 @@ def work_guide(tool, quiz):
             "For a single HTML, JavaScript, CSS, or SVG file, provide the entire file in one matching fenced block. "
             "Prefer one self-contained HTML page for browser requests. For a multi-file project, provide every complete file "
             "in one project card using this exact shape: "
-            + fence + "work\\n"
+            + fence + "work\n"
             + '{"type":"project","title":"Project","files":[{"name":"index.html","content":"complete file text"}]}\\n'
             + fence
             + "\\nExplain how to run it. Never claim you executed code."
