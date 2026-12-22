@@ -573,7 +573,7 @@ def _velona_reply(data, payload):
         instructions += "\n\n" + memory_context
     messages = [dict(role='assistant' if m['role']=='model' else 'user',
                      content=m['parts'][0]['text']) for m in payload['contents']]
-    return velona.complete('mpoxel', messages, instructions=instructions, parts=parts)
+    return velona.complete(\n        'mpoxel', messages, instructions=instructions, parts=parts,\n        continue_on_length=(data.get('work') is True and data.get('tool') == 'coding'),\n    )
 
 
 def _wsgi_stream_chat(upstream):
