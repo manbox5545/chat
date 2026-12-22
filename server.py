@@ -218,7 +218,8 @@ def work_guide(tool, quiz):
             "For a single HTML, JavaScript, CSS, SVG, React JSX, or Python chart file, provide the entire file in one matching fenced block. "
             "React JSX must use the sandbox globals React, ReactDOM and root; do not import or export packages. "
             "Python charts should use matplotlib.pyplot as plt, label the data and call plt.show(). "
-            "Prefer one self-contained HTML page for browser requests. For a multi-file project, provide every complete file "
+            "Prefer one self-contained HTML page for browser requests. For HTML, include the doctype and check that every attribute quote and tag is closed, each referenced DOM id exists, and each event listener attaches to an existing element. "
+            "Keep the markup compact so all requested behavior fits the 500-token response budget; prioritize working controls over decoration. For a multi-file project, provide every complete file "
             "in one project card using this exact shape: "
             + fence + "work\n"
             + '{"type":"project","title":"Project","files":[{"name":"index.html","content":"complete file text"}]}\n'
