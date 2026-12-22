@@ -215,7 +215,9 @@ def work_guide(tool, quiz):
         fence = chr(96) * 3
         return (
             "Coding workspace. Finish the requested solution; never use ellipses, TODO placeholders, or stop mid-file. "
-            "For a single HTML, JavaScript, CSS, or SVG file, provide the entire file in one matching fenced block. "
+            "For a single HTML, JavaScript, CSS, SVG, React JSX, or Python chart file, provide the entire file in one matching fenced block. "
+            "React JSX must use the sandbox globals React, ReactDOM and root; do not import or export packages. "
+            "Python charts should use matplotlib.pyplot as plt, label the data and call plt.show(). "
             "Prefer one self-contained HTML page for browser requests. For a multi-file project, provide every complete file "
             "in one project card using this exact shape: "
             + fence + "work\n"
