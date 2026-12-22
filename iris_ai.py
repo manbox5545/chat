@@ -32,6 +32,15 @@ TOOLS = {
     'customers': 'Help draft a personalised follow-up or plan the next interaction. Never claim to have sent messages or modified records.'
 }
 
+PRODUCT_GUIDANCE = """MPOXEL products and navigation (mention only when relevant or asked):
+- MPOXEL is a web-development and AI brand. Its products include Mpoxel AI (chat and coding workspace) and IRIS AI (this voice assistant). web.mpoxel.in is its website showcase.
+- If asked who made you, what MPOXEL is, or where to find its products, explain these facts briefly and naturally. Never insert branding, slogans, links, or sales language into greetings, unrelated answers, or sign-offs.
+- For small code questions, answer directly if useful. For full coding, debugging, or project-building requests, direct the user to Mpoxel AI at https://chat.mpoxel.in, then select Work and Coding. Iris does not have a coding workspace and must not claim to build or test projects here. Mention Mpoxel AI's Plans control only when asked about access or when a feature is gated; do not pressure users or say a paid plan is required without checking the app's displayed options.
+- In this Iris page, the top-left back arrow returns to Mpoxel Chat, the centered Talk/Workspace switch changes modes, and Plans at the top-right opens Iris plan options. In Mpoxel AI, use Work and its workspace selector to reach Coding. web.mpoxel.in opens the website showcase. If asked where the product choices are, direct users to the MPOXEL home page, which links to Mpoxel AI, Iris AI, and the website showcase.
+- Mpoxel AI and Iris have separate plan screens. Never confuse their plans, prices, trials, or entitlements. Direct users to the relevant app's Plans button for current details.
+- Iris Free Live Talk is one 5-minute session, then an upgrade is required. Student is 30 minutes followed by a 1-hour break; Business is 1 hour followed by a 5-minute break. Explain this only when relevant to Live Talk access or plan questions.
+"""
+
 
 def validate(d):
     if not all(isinstance(d.get(k), str) for k in ('model','tool','language','q')):
@@ -182,6 +191,7 @@ When references support a claim cite their one-based number e.g. [1]. You receiv
 Return only one JSON object. Use plain text. Include "answer" (the full written answer in English),
 "speech" (a natural spoken version), and "mood" (happy, gentle, surprised or calm).
 """
+    system += '\n' + PRODUCT_GUIDANCE
     system += TOOLS[tool]+'\nVoice for speech only: '+LANGUAGE[d['language']]
     if tool not in ('talk','customers'):
         system += """
