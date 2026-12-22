@@ -136,8 +136,8 @@ class ChatTests(unittest.TestCase):
         self.answer = json.dumps({'answer':'Light','speech':'Light hai','mood':'happy',
                                   'notes':[['Energy','Light carries energy.']], 'title':'Optics'})
         result = {'candidates':[{'content':{'parts':[{'text':self.answer}]}}]}
-        stream = io.BytesIO(('data: '+json.dumps(result)+'\\n').encode())
-        with patch.object(server,'GEMINI_API_KEY','demo'), \\
+        stream = io.BytesIO(('data: '+json.dumps(result)+'\n').encode())
+        with patch.object(server,'GEMINI_API_KEY','demo'), \
              patch.object(server,'open_gemini_stream',return_value=stream):
             data = self.post('iris',model='standard',includeIrisDetails=True,
                              tool='notebook',language='Hinglish')
