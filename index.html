@@ -4419,7 +4419,43 @@ let wanted=false,talking=false,hearing=false,mood='happy',voiceWarningShown=fals
 const remoteAudio=document.createElement('audio')
 remoteAudio.autoplay=true;remoteAudio.playsInline=true;remoteAudio.hidden=true
 document.body.append(remoteAudio)
-let liveCall=null, liveClosing=Promise.resolve()
+let liveCall=null, liveClosing=Promise.resolve(),liveAudioContext=null
+function watchLiveOutput(call){
+ if(liveCall!==call||call.audioMeter||!remoteAudio.captureStream)return
+ try{
+  const Context=window.AudioContext||window.webkitAudioContext
+  if(!Context)return
+  const stream=remoteAudio.captureStream()
+  if(!stream.getAudioTracks().some(track=>track.readyState==='live'))return
+  liveAudioContext||=new Context()
+  if(liveAudioContext.state==='suspended')liveAudioContext.resume().catch(()=>{})
+  const source=liveAudioContext.createMediaStreamSource(stream),analyser=liveAudioContext.createAnalyser()
+  analyser.fftSize=256;source.connect(analyser)
+  call.audioMeter={stream,source,analyser,data:new Uint8Array(analyser.fftSize),level:0,lastSound:0}
+ }catch{}
+}
+function liveOutputLevel(call,ms){
+ const meter=call?.audioMeter
+ if(!meter)return 0
+ meter.analyser.getByteTimeDomainData(meter.data)
+ let energy=0
+ for(const sample of meter.data){const value=(sample-128)/128;energy+=value*value}
+ const rms=Math.sqrt(energy/meter.data.length)
+ const target=rms>.012?Math.min(1,(rms-.012)*14):0
+ meter.level+=(target-meter.level)*(target>meter.level?.42:.2)
+ if(target>.08)meter.lastSound=ms
+ return meter.level
+}
+function syncLiveMouth(ms){
+ if(!liveCall)return
+ const call=liveCall,level=liveOutputLevel(call,ms)
+ liveMouth=level
+ const speaking=!!call.transcriptTalking||level>.07||ms-(call.audioMeter?.lastSound||0)<120&&level>.015
+ if(speaking){
+  if(!talking){talking=true;waveAt=ms;label()}
+  if(level>.09){beat=ms;roundLip=level>.42}
+ }else if(talking){talking=false;label()}
+}
 function liveMessage(call,event){
  if(liveCall!==call||call.channel?.readyState!=='open')throw Error('Live voice is reconnecting. Try again.')
  call.channel.send(JSON.stringify(event))
@@ -4452,22 +4488,39 @@ function liveSettle(call){
 }
 function liveEvent(call,event){
  if(liveCall!==call)return
- const type=event.event_type
- if(type==='output.transcript.delta'){
-  const user=event.source==='user'
+ const type=event.event_type,sourceOf=e=>e.source||call.transcriptSources?.get(e.transcript_id)||'model'
+ if(type==='output.transcript.start'){
+  const source=event.source||'model'
+  if(event.transcript_id)call.transcriptSources.set(event.transcript_id,source)
+  if(source!=='user'){call.transcriptTalking=true;beat=waveAt=performance.now()}
+  label()
+ }else if(type==='output.transcript.delta'){
+  const user=sourceOf(event)==='user'
   if(user&&call.output)liveSettle(call)
   liveCaption(call,user,event.text)
-  hearing=user;talking=!user
-  if(!user){beat=performance.now();roundLip=/[ou]$/i.test(event.text||'');waveAt=beat}
-  label()
+  hearing=user
+  if(!user){
+   call.transcriptTalking=true;beat=waveAt=performance.now()
+   roundLip=/[ou]$/i.test(event.text||'')
+  }
+  syncLiveMouth(performance.now());label()
+ }else if(type==='output.transcript.stop'){
+  const user=sourceOf(event)==='user'
+  if(event.transcript_id)call.transcriptSources.delete(event.transcript_id)
+  if(!user){
+   call.transcriptTalking=[...call.transcriptSources.values()].some(x=>x!=='user')
+   liveSettle(call)
+   if(!call.transcriptTalking)hearing=false
+  }
+  syncLiveMouth(performance.now());label()
  }else if(type==='interaction.status_update'){
   call.processing=['in_progress','requires_action'].includes(event.status)
   if(['idle','completed','failed','cancelled'].includes(event.status)){
-   liveSettle(call);hearing=talking=false
+   liveSettle(call);call.transcriptTalking=false;hearing=false;syncLiveMouth(performance.now())
   }
   label()
  }else if(type==='output.interrupted'){
-  liveSettle(call);talking=false;hearing=true;label()
+  liveSettle(call);call.transcriptTalking=false;hearing=true;syncLiveMouth(performance.now());label()
  }else if(type==='interaction.requires_reconnection'||type==='error'){
   closeLive(call)
   note.textContent=type==='error'?'Gemini Live returned an error. Start another call or use text.':'Live connection ended. Tap Live voice to reconnect.'
@@ -4502,8 +4555,9 @@ function liveCamera(call){
 function closeLive(call=liveCall){
  if(!call)return
  const active=liveCall===call
- if(active){liveSettle(call);liveCall=null;wanted=false;hearing=talking=false}
+ if(active){liveSettle(call);liveCall=null;wanted=false;hearing=talking=false;liveMouth=0}
  clearTimeout(call.expiry);clearTimeout(call.disconnectTimer);clearInterval(call.frames)
+ try{call.audioMeter?.source.disconnect();call.audioMeter?.stream.getTracks().forEach(track=>track.stop())}catch{}
  call.abort.abort()
  if(call.channel?.readyState==='open')try{call.channel.send(JSON.stringify({event_type:'interaction.cancel'}))}catch{}
  try{call.channel?.close()}catch{}
@@ -4526,8 +4580,12 @@ async function startLive(){
  if(liveCall||busy)return
  if(!navigator.mediaDevices?.getUserMedia||!window.RTCPeerConnection){note.textContent='Live voice requires a secure WebRTC browser such as Chrome.';return}
  quiet();pauseRecognition()
- const call={opening:true,processing:false,sequence:0,chain:Promise.resolve(),abort:new AbortController()}
+ const call={opening:true,processing:false,sequence:0,chain:Promise.resolve(),abort:new AbortController(),transcriptSources:new Map(),transcriptTalking:false}
  liveCall=call;wanted=true;note.textContent='Connecting to Gemini Live…';sourcePanel(null);label()
+ try{
+  const Context=window.AudioContext||window.webkitAudioContext
+  if(Context){liveAudioContext=new Context();liveAudioContext.resume().catch(()=>{})}
+ }catch{liveAudioContext=null}
  try{
   const audio=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:false})
   call.stream=audio
@@ -4546,8 +4604,9 @@ async function startLive(){
   peer.ontrack=e=>{
    if(liveCall!==call)return
    remoteAudio.srcObject=e.streams[0]||new MediaStream([e.track])
-   remoteAudio.play().catch(()=>{if(liveCall===call)note.textContent='Tap the page once to enable audio playback.'})
+   remoteAudio.play().then(()=>watchLiveOutput(call)).catch(()=>{if(liveCall===call)note.textContent='Tap the page once to enable audio playback.'})
   }
+  remoteAudio.onplaying=()=>{if(liveCall===call)watchLiveOutput(call)}
   const channel=call.channel=peer.createDataChannel('events')
   channel.onmessage=e=>{try{liveEvent(call,JSON.parse(e.data))}catch{}}
   channel.onclose=()=>{if(liveCall===call&&!call.opening){closeLive(call);note.textContent='Live connection closed. Tap Live voice to reconnect.'}}
@@ -4852,7 +4911,7 @@ mic.onclick=()=>{
  wanted=true;label();note.textContent=bargeIn.checked?'Hands-free interruption enabled. Headphones reduce echo.':'Echo protection is on. Iris resumes listening after speaking; tap Stop speech to interrupt.';listen()
 }
 window.onpagehide=()=>{off();stop()}
-let waveAt=performance.now(),roundLip=false,loading3D=false
+let waveAt=performance.now(),roundLip=false,loading3D=false,liveMouth=0
 const bot=document.createElement('div')
 bot.className='bot'
 bot.innerHTML='<span class=ear></span><span class=ear></span><span class=mask><span class=eye></span><span class=eye></span><span class=lip></span><span class=cheek></span><span class=cheek></span></span><span class=paw></span><span class=paw></span>'
@@ -4864,18 +4923,19 @@ function start3D(){
 }
 function gesture(ms){
  const age=ms-waveAt
- return age<1550&&mood==='happy'?Math.sin(Math.PI*age/1550)**.6:talking?.22+.12*Math.sin(ms*.005):0
+ return talking?.32+.2*Math.sin(ms*.005):age<1550&&mood==='happy'?Math.sin(Math.PI*age/1550)**.6:0
 }
 const pupils=bot.querySelectorAll('.eye'),lip=$('.lip'),hand=bot.lastChild
 let prior=0,tilt=0,jaw=0
 function animate(ms){
  requestAnimationFrame(animate)
+ syncLiveMouth(ms)
  if(bot.hidden||document.hidden||document.body.classList.contains('learning')||ms-prior<30)return
  const t=ms/1000,k=1-Math.exp(-(ms-prior)/88),wave=gesture(ms)
  prior=ms
  tilt+=((hearing?-9:busy?8:mood==='gentle'?-5:0)-tilt)*k
  const pulse=Math.max(0,1-(ms-beat)/165)
- jaw+=((talking?.28+.56*Math.abs(Math.sin(t*12)*Math.cos(t*3))+.36*pulse:.24)-jaw)*k
+ jaw+=((talking?.28+.56*Math.abs(Math.sin(t*12)*Math.cos(t*3))+.36*pulse+liveMouth*.2:.24)-jaw)*k
  bot.style.transform='translateY('+(-4+4*Math.sin(t*2))+'px) rotateZ('+(tilt+2*Math.sin(t))+'deg) rotateY('+(tilt+4*Math.sin(t*.9))+'deg) rotateX('+(talking?5*Math.sin(t*6)*jaw:0)+'deg)'
  const blink=1-.94*Math.max(0,Math.cos(t*1.65+.5*Math.sin(t)))**120
  for(const eye of pupils)eye.style.transform='translateX('+(busy?28:hearing?-20:7*Math.sin(t))+'%) scaleY('+blink*(mood==='surprised'?1.25:1)+')'
@@ -4935,7 +4995,7 @@ async function avatar(){
  const blink=1-.97*Math.pow(Math.max(0,Math.cos(t*1.03)),250)
  eyes.forEach((o,j)=>{o.scale.y=blink*(mood==='surprised'?.245:talking&&mood==='happy'?.144:.19);brows[j].position.y=ease(brows[j].position.y,hearing||mood==='surprised'?.45:.36);brows[j].rotation.z=(j?1:-1)*(busy?.27:mood==='gentle'?-.34:.08)})
  smile.visible=!talking&&mood!=='gentle';mouth.visible=!smile.visible
- mouth.scale.y=ease(mouth.scale.y,talking?.028+.115*Math.abs(Math.sin(t*13)*Math.cos(t*4))+(ms-beat<75?.04:0):.022)
+ mouth.scale.y=ease(mouth.scale.y,talking?.028+.115*Math.abs(Math.sin(t*13)*Math.cos(t*4))+(ms-beat<75?.04:0)+liveMouth*.11:.022)
  const wave=gesture(ms)
  paw.position.y=ease(paw.position.y,-1.38+wave*1.15)
  paw.position.x=ease(paw.position.x,1.14+wave*.36)
