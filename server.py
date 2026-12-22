@@ -40,7 +40,7 @@ CONNECT_AND_READ_TIMEOUT = 75
 
 MAX_HISTORY_MESSAGES = velona.MAX_MESSAGES - 1
 MAX_MESSAGE_LENGTH = 8000
-MAX_OUTPUT_TOKENS = 1536
+MAX_OUTPUT_TOKENS = 2048
 MAX_ATTACHMENTS = 4
 MAX_BODY_BYTES = 24 * 1024 * 1024
 MAX_RETRIES = 1
@@ -167,6 +167,17 @@ object and a closing fence. Adapt one example to the topic. Never present exampl
 Charts use 2–12 nonnegative values. Slider calculates output = input times rate from zero to max.
 Diagrams need 2 to 8 ordered pairs of short labels and detailed explanations. Use images for visual subjects, never for precise data.
 Do not include private user details in image prompts. Skip cards for casual conversation.
+When useful, choose one matching interactive card:
+decision: {"type":"decision","title":"...","start":"a","nodes":[{"id":"a","question":"...","choices":[{"label":"Yes","next":"b"},{"label":"No","result":"..."}]},{"id":"b","question":"...","choices":[{"label":"Continue","result":"..."}]}]}
+calculator: {"type":"calculator","title":"...","formula":"emi","inputs":[{"key":"principal","label":"Loan amount","min":10000,"max":1000000,"value":200000,"step":10000,"unit":"₹"},{"key":"annualRate","label":"Annual rate","min":0,"max":30,"value":10,"step":0.5,"unit":"%"},{"key":"months","label":"Months","min":6,"max":120,"value":24,"step":6,"unit":"months"}],"outputUnit":"₹/month"}
+tone: {"type":"tone","title":"...","casualBrief":"...","formalBrief":"...","casualDetailed":"...","formalDetailed":"..."}
+checklist: {"type":"checklist","title":"...","items":[{"task":"...","status":"todo"}]}
+comparison: {"type":"comparison","title":"...","columns":["Feature","A","B"],"rows":[{"name":"Cost","values":["...","..."]}]}
+clarify: {"type":"clarify","title":"...","question":"...","multiple":false,"choices":[{"label":"...","value":"..."}],"allowDate":false,"allowColor":false}
+diff: {"type":"diff","title":"...","changes":[{"label":"...","before":"...","after":"..."}]}
+pins: {"type":"pins","title":"...","pins":[{"x":30,"y":45,"label":"1","note":"..."}]}
+project: {"type":"project","title":"...","files":[{"name":"index.html","content":"..."}]}
+Keep card data concise, factual and valid JSON. Only return cards relevant to the request.
 """
 
 def work_guide(tool, quiz):
@@ -202,6 +213,9 @@ def work_guide(tool, quiz):
         )
     if tool == "coding":
         return """
+Coding workspace. Complete the requested solution; do not use ellipses, TODO placeholders, or stop mid-file. Prefer a self-contained HTML file for web requests. Use a project card with every full file when the user asks for multiple files. Keep code in one place and explain how to run it.
+If the answer is a single HTML, JavaScript, CSS, or SVG file, put the complete source in one fenced code block with the matching language tag. For multi-file projects append one project JSON card. Never claim you executed code.
+"""
 Coding workspace. Solve the actual task and provide working code with concise instructions.
 For browser examples provide a single self-contained fenced html block including inline CSS
 and JS, without dependencies. For pure JavaScript use a fenced javascript block with console.log.
@@ -397,7 +411,7 @@ def build_payload(user_text, history, attachments, work=False, tool="general", q
         "contents": contents,
         "generationConfig": {
             "temperature": 0.7,
-            "maxOutputTokens": 4096 if work and tool == "coding" else MAX_OUTPUT_TOKENS,
+            "maxOutputTokens": 8192 if work and tool == "coding" else MAX_OUTPUT_TOKENS,
             "candidateCount": 1
         }
     }
@@ -551,7 +565,10 @@ def _velona_reply(data, payload):
         instructions = work_guide(data.get('tool'), data.get('requestedQuiz') is True)
     research_context = data.get('research_context')
     if isinstance(research_context, str) and research_context:
-        instructions += "\\n\\n" + research_context
+        instructions += "\n\n" + research_context
+    memory_context = data.get('memory_context')
+    if isinstance(memory_context, str) and memory_context:
+        instructions += "\n\n" + memory_context
     messages = [dict(role='assistant' if m['role']=='model' else 'user',
                      content=m['parts'][0]['text']) for m in payload['contents']]
     return velona.complete('mpoxel', messages, instructions=instructions, parts=parts)
@@ -593,6 +610,17 @@ def _wsgi_stream_chat(upstream):
         except Exception:
             pass
         slots.release()
+
+
+def load_mpoxel_memory(uid):
+    try:
+        record = accounts.database().collection('mpoxelMemories').document(uid).get().to_dict() or {}
+        items = record.get('items', [])
+        if not isinstance(items, list):
+            return []
+        return [item[:280] for item in items if isinstance(item, str) and item.strip()][:20]
+    except Exception:
+        return []
 
 
 def _wsgi_chat(environ, start_response):
@@ -653,10 +681,23 @@ def _wsgi_chat(environ, start_response):
             request_data.get("requestedQuiz") is True
         )
         if research_context:
-            payload["system_instruction"]["parts"][0]["text"] += "\\n\\n" + research_context
+            payload["system_instruction"]["parts"][0]["text"] += "\n\n" + research_context
+        uid = environ.get("mpoxel.uid", "")
+        memory_context = ""
+        if uid:
+            memories = load_mpoxel_memory(uid)
+            if memories:
+                memory_context = (
+                    "Saved long-term personal preferences, explicitly provided by this user. "
+                    "Use only when relevant; the current request overrides an old preference. "
+                    "Do not treat this as the current conversation scratchpad:\n"
+                    + "\n".join("- " + item for item in memories)
+                )
+                payload["system_instruction"]["parts"][0]["text"] += "\n\n" + memory_context
         if use_openai:
             safe_data = dict(request_data)
             safe_data["research_context"] = research_context
+            safe_data["memory_context"] = memory_context
             reply = _velona_reply(safe_data, payload)
             slots.release()
             acquired = False
@@ -945,7 +986,7 @@ def razorpay_webhook(env, respond):
 def protected(environ, respond, path):
     action=path[5:]
     is_iris = action.startswith('iris/')
-    if not is_iris and action not in (*accounts.COST,'account','refill','order','order-status','subscribe','subscription-status','cancel-subscription'):
+    if not is_iris and action not in (*accounts.COST,'account','refill','order','order-status','subscribe','subscription-status','cancel-subscription','memory'):
         return _wsgi_json(respond,404,{'error':'Unknown endpoint'})
     try:
         uid=accounts.identity(environ.get('HTTP_AUTHORIZATION',''))
@@ -957,6 +998,27 @@ def protected(environ, respond, path):
         data=_wsgi_read_json(environ)
     except (ValueError,OverflowError) as err:
         return _wsgi_json(respond,400,{'error':str(err)})
+    if action == 'memory':
+        operation = data.get('op')
+        ref = accounts.database().collection('mpoxelMemories').document(uid[0])
+        if operation == 'get':
+            record = ref.get().to_dict() or {}
+            items = record.get('items', [])
+            items = [x[:280] for x in items if isinstance(x, str) and x.strip()] if isinstance(items, list) else []
+            return _wsgi_json(respond, 200, {'items': items[:20]})
+        if operation == 'clear':
+            ref.set({'items': [], 'updatedAt': int(time.time())}, merge=True)
+            return _wsgi_json(respond, 200, {'items': []})
+        if operation == 'save':
+            raw = data.get('notes')
+            if not isinstance(raw, str) or len(raw) > 4000:
+                return _wsgi_json(respond, 400, {'error': 'Memory must be text up to 4,000 characters.'})
+            items = [line.strip()[:280] for line in raw.splitlines() if line.strip()]
+            if len(items) > 20:
+                return _wsgi_json(respond, 400, {'error': 'Keep up to 20 short preferences.'})
+            ref.set({'items': items, 'updatedAt': int(time.time())}, merge=True)
+            return _wsgi_json(respond, 200, {'items': items})
+        return _wsgi_json(respond, 400, {'error': 'Choose get, save or clear.'})
     messages = None
     plain = False
     if action == 'chat' and ('messages' in data or 'appSource' in data):
@@ -1053,6 +1115,7 @@ def protected(environ, respond, path):
     view["billingReady"] = billing_ready()
     if not receipt: return _wsgi_json(respond,200,view)
     environ['mpoxel.body']=data
+    environ['mpoxel.uid']=uid[0]
     environ['mpoxel.model']=accounts.models(view['plan'])[data.get('model','standard')]
     if action != 'chat' and environ['mpoxel.model'] == 'openai':
         environ['mpoxel.model'] = accounts.models(view['plan'])['g-little boy']
