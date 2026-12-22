@@ -2985,12 +2985,12 @@ function codeAsHtml(code,lang){
   if(lang==='html')return code;
   if(lang==='svg')return '<!doctype html><meta charset="utf-8"><main style="min-height:100vh;display:grid;place-items:center">'+code+'</main>';
   if(lang==='css')return '<!doctype html><meta charset="utf-8"><style>'+code+'</style><h1>CSS preview</h1><p>Update your styles and download this HTML.</p>';
-  const safe=String(code).replace(/<\\/script/gi,'<\\\\/script');
+  const safe=String(code).replace(/<\/script/gi,'<\\/script');
   return '<!doctype html><meta charset="utf-8"><style>body{font:16px system-ui;padding:20px}</style><pre id="out"></pre><script>console.log=(...x)=>document.querySelector("#out").textContent+=x.join(" ")+"\\n";'+safe+'<\\/script>';
 }
 function codePreview(source,lang){
   const boot='window.onerror=(msg)=>{const el=document.createElement("pre");el.textContent=msg;document.body.append(el)};console.log=(...args)=>{const el=document.createElement("pre");el.textContent=args.map(x=>typeof x==="object"?JSON.stringify(x):String(x)).join(" ");document.body.append(el)};';
-  const safe=String(source).replace(/<\\/script/gi,'<\\\\/script');
+  const safe=String(source).replace(/<\/script/gi,'<\\/script');
   let body=lang==='html'||lang==='svg'?source:lang==='css'?'<style>'+source+'</style><h1>CSS preview</h1>':'<script>'+boot+safe+'<\\/script>';
   return '<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; img-src data:; base-uri \'none\'; form-action \'none\'"><style>body{font:15px system-ui;background:white;color:black}pre{white-space:pre-wrap}</style><body>'+body;
 }
@@ -3021,9 +3021,9 @@ function projectCard(card,v){
   files.forEach((file,i)=>{const b=addNode(tabs,'button',file.name);b.type='button';b.onclick=()=>show(i)});
   editor.oninput=save;
   copy.onclick=async()=>{try{await navigator.clipboard.writeText(editor.value);status.textContent='Copied '+files[current].name}catch{editor.select();status.textContent='Select the file and use your device’s copy command.'}};
-  download.onclick=()=>{const htmlFile=files.find(x=>/\\.html?$/i.test(x.name));downloadTextFile('index.html',htmlFile?(htmlFile.draft??htmlFile.content):codeAsHtml(editor.value,files[current].language||'javascript'),'text/html;charset=utf-8')};
+  download.onclick=()=>{const htmlFile=files.find(x=>/\.html?$/i.test(x.name));downloadTextFile('index.html',htmlFile?(htmlFile.draft??htmlFile.content):codeAsHtml(editor.value,files[current].language||'javascript'),'text/html;charset=utf-8')};
   zip.onclick=()=>saveDownload('mpoxel-project.zip',zipStore(files.map(x=>({name:x.name,content:x.draft??x.content}))));
-  run.onclick=()=>{const htmlFile=files.find(x=>/\\.html?$/i.test(x.name));if(!htmlFile){status.textContent='Add an HTML file to preview this project.';return}preview.replaceChildren();const frame=document.createElement('iframe');frame.setAttribute('sandbox','allow-scripts');frame.referrerPolicy='no-referrer';frame.title='Project preview';frame.srcdoc=codePreview(htmlFile.draft??htmlFile.content,'html');preview.append(frame)};
+  run.onclick=()=>{const htmlFile=files.find(x=>/\.html?$/i.test(x.name));if(!htmlFile){status.textContent='Add an HTML file to preview this project.';return}preview.replaceChildren();const frame=document.createElement('iframe');frame.setAttribute('sandbox','allow-scripts');frame.referrerPolicy='no-referrer';frame.title='Project preview';frame.srcdoc=codePreview(htmlFile.draft??htmlFile.content,'html');preview.append(frame)};
   show(0);
 }
 function prepareReply(reply,mode,requestedQuiz){
@@ -3388,6 +3388,15 @@ function fileToBase64(file) {
     reader.readAsDataURL(file);
   });
 }
+function messageContextText(item){
+  const visual=item.visual;let context='';
+  if(visual?.type==='editor')context=visual.draft??visual.source;
+  else if(visual?.type==='project')context=visual.files.map(file=>file.name+'\\n'+(file.draft??file.content)).join('\\n\\n');
+  else if(visual?.type==='document')context=visual.draft??visual.content;
+  else if(visual?.type==='pins')context=JSON.stringify({title:visual.title,pins:visual.pins});
+  else if(visual)context=JSON.stringify(visual).slice(0,5000);
+  return ((item.text||'')+(context?'\\n'+context:'')).slice(0,8000);
+}
 function isResearchRequest(text){
   return workMode && (workspace.value==='research' || /\b(?:research|web search|search (?:the )?web|look up (?:online|on the web)|find (?:current|latest)|latest (?:news|information|prices|updates)|current (?:news|information|prices|weather|updates))\b/i.test(String(text||'')));
 }
@@ -3403,12 +3412,9 @@ async function sendChatRequest({ text, attachments }) {
       appSource:'mpoxel', work:useVisuals, tool, requestedQuiz, research:isResearchRequest(text),
       messages:messages.slice(-10).map(item=>({
         role:item.role==='assistant'?'assistant':'user',
-        content:((item.text || '')+(item.visual?.type==='editor'?'\n'+(item.visual.draft??item.visual.source):
-          item.visual?.type==='diagram'?'\n'+JSON.stringify(item.visual.steps):
-          item.visual?.type==='document'?'\n'+(item.visual.draft??item.visual.content):
-          item.visual?.type==='quiz'?'\n'+JSON.stringify(item.visual):'')).slice(0,8000)
+        content:messageContextText(item)
       })).filter(item=>item.content.trim()),
-      attachments
+      attachments:attachments.map(({previewUrl,...item})=>item)
     })
   });
 
@@ -3422,8 +3428,8 @@ async function sendChatRequest({ text, attachments }) {
     try {
       const {reply}=await response.json();
       if(typeof reply!=='string' || !reply.trim())throw Error('The provider returned an empty answer.');
-      saveChatReply({id:crypto.randomUUID(),role:'assistant',text:reply,attachments:[],
-        createdAt:Date.now(),streaming:false},useVisuals,tool,requestedQuiz);
+      await saveChatReply({id:crypto.randomUUID(),role:'assistant',text:reply,attachments:[],
+        createdAt:Date.now(),streaming:false},useVisuals,tool,requestedQuiz,attachments);
     } finally {
       refreshAccount().catch(reportPlan);
     }
@@ -3494,11 +3500,28 @@ async function sendChatRequest({ text, attachments }) {
     refreshAccount().catch(reportPlan);
   }
 
-  saveChatReply({...streamingReply,streaming:false},useVisuals,tool,requestedQuiz);
+  await saveChatReply({...streamingReply,streaming:false},useVisuals,tool,requestedQuiz,attachments);
 }
 
-function saveChatReply(finalReply,useVisuals,tool,requestedQuiz){
+async function compactPinImage(previewUrl){
+  return new Promise(resolve=>{
+    const image=new Image();
+    image.onload=()=>{
+      const scale=Math.min(1,1100/Math.max(image.naturalWidth,image.naturalHeight));
+      const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
+      const context=canvas.getContext('2d');if(!context){resolve('');return}
+      context.drawImage(image,0,0,canvas.width,canvas.height);
+      try{resolve(canvas.toDataURL('image/jpeg',0.7))}catch{resolve('')}
+    };
+    image.onerror=()=>resolve('');image.src=previewUrl;
+  });
+}
+async function saveChatReply(finalReply,useVisuals,tool,requestedQuiz,attachments=[]){
   if(useVisuals) prepareReply(finalReply,tool,requestedQuiz);
+  if(finalReply.visual?.type==='pins'){
+    const image=attachments.find(item=>String(item.contentType||'').startsWith('image/')&&item.previewUrl);
+    if(image)finalReply.visual.imageData=await compactPinImage(image.previewUrl);
+  }
   streamingReply = null;
   messages.push(finalReply);
   messagesByChat[activeConversationId] = messages;
@@ -3628,7 +3651,8 @@ async function sendMessage(event) {
         name: item.file.name,
         contentType: await inferContentType(item.file),
         size: item.file.size,
-        data: await fileToBase64(item.file)
+        data: await fileToBase64(item.file),
+        previewUrl:item.previewUrl
       });
       item.progress = 100; renderSelectedFiles();
     }
