@@ -3025,12 +3025,32 @@ function playground(card,v){
   reset.onclick=()=>{input.value=v.source;delete v.draft;preview.replaceChildren();persistState();status.textContent='Original code restored.'};
   run.onclick=()=>{preview.replaceChildren();const frame=document.createElement('iframe');frame.setAttribute('sandbox','allow-scripts');frame.referrerPolicy='no-referrer';frame.title='Code preview';frame.srcdoc=codePreview(input.value,v.lang);preview.append(frame);status.textContent='Sandbox preview · Run again to update'};
 }
+function projectFileLanguage(name){
+  const ext=String(name||'').split('.').pop().toLowerCase();
+  return ({html:'html',htm:'html',js:'javascript',mjs:'javascript',jsx:'jsx',tsx:'jsx',css:'css',svg:'svg',py:'python'})[ext]||'javascript';
+}
+function inlineProjectAssets(html,files){
+  let output=String(html||'');
+  const findFile=path=>{
+    const clean=String(path||'').split('?')[0].replace(/^\.\/+/,'');
+    return files.find(file=>file.name===clean||file.name.endsWith('/'+clean));
+  };
+  output=output.replace(/<script\b([^>]*\bsrc=["']([^"']+)["'][^>]*)><\/script\s*>/gi,(tag,attrs,path)=>{
+    const file=findFile(path);if(!file)return tag;
+    const code=String(file.draft??file.content).replace(/<\/script/gi,'<\\/script');
+    return '<script>'+code+'<'+String.fromCharCode(47)+'script>';
+  });
+  output=output.replace(/<link\b[^>]*\bhref=["']([^"']+\.css(?:\?[^"']*)?)["'][^>]*>/gi,(tag,path)=>{
+    const file=findFile(path);return file?'<style>'+String(file.draft??file.content)+'</style>':tag;
+  });
+  return output;
+}
 function projectCard(card,v){
   const files=v.files.slice(0,12);let current=-1;
   const tabs=addNode(card,'div');tabs.className='projectTabs';
   const editor=addNode(card,'textarea');editor.spellcheck=false;editor.setAttribute('aria-label','Project file editor');
   const actions=addNode(card,'div');actions.className='workActions';
-  const copy=addNode(actions,'button','Copy file'),download=addNode(actions,'button','Download HTML'),zip=addNode(actions,'button','Download ZIP'),run=addNode(actions,'button','Preview HTML');
+  const copy=addNode(actions,'button','Copy file'),download=addNode(actions,'button','Download HTML'),zip=addNode(actions,'button','Download ZIP'),run=addNode(actions,'button','Preview');
   const status=addNode(card,'small','Complete project files · edits are saved in this conversation.');
   const preview=addNode(card,'div');let timer;
   function save(){if(current<0)return;files[current].draft=editor.value;clearTimeout(timer);timer=setTimeout(()=>persistState(),250)}
@@ -3038,9 +3058,19 @@ function projectCard(card,v){
   files.forEach((file,i)=>{const b=addNode(tabs,'button',file.name);b.type='button';b.onclick=()=>show(i)});
   editor.oninput=save;
   copy.onclick=async()=>{try{await navigator.clipboard.writeText(editor.value);status.textContent='Copied '+files[current].name}catch{editor.select();status.textContent='Select the file and use your device’s copy command.'}};
-  download.onclick=()=>{const htmlFile=files.find(x=>/\.html?$/i.test(x.name));downloadTextFile('index.html',htmlFile?(htmlFile.draft??htmlFile.content):codeAsHtml(editor.value,files[current].language||'javascript'),'text/html;charset=utf-8')};
+  download.onclick=()=>{
+    const htmlFile=files.find(x=>/\.html?$/i.test(x.name));
+    const html=htmlFile?inlineProjectAssets(htmlFile.draft??htmlFile.content,files):codeAsHtml(editor.value,projectFileLanguage(files[current].name));
+    downloadTextFile('index.html',html,'text/html;charset=utf-8');
+  };
   zip.onclick=()=>saveDownload('mpoxel-project.zip',zipStore(files.map(x=>({name:x.name,content:x.draft??x.content}))));
-  run.onclick=()=>{const htmlFile=files.find(x=>/\.html?$/i.test(x.name));if(!htmlFile){status.textContent='Add an HTML file to preview this project.';return}preview.replaceChildren();const frame=document.createElement('iframe');frame.setAttribute('sandbox','allow-scripts');frame.referrerPolicy='no-referrer';frame.title='Project preview';frame.srcdoc=codePreview(htmlFile.draft??htmlFile.content,'html');preview.append(frame)};
+  run.onclick=()=>{
+    save();const htmlFile=files.find(x=>/\.html?$/i.test(x.name));
+    const source=htmlFile?inlineProjectAssets(htmlFile.draft??htmlFile.content,files):(files[current].draft??files[current].content);
+    const language=htmlFile?'html':projectFileLanguage(files[current].name);
+    preview.replaceChildren();const frame=document.createElement('iframe');frame.setAttribute('sandbox','allow-scripts');frame.referrerPolicy='no-referrer';frame.title='Project preview';frame.srcdoc=codePreview(source,language);preview.append(frame);
+    status.textContent='Sandbox preview · edits are saved in this conversation.';
+  };
   show(0);
 }
 function prepareReply(reply,mode,requestedQuiz){
