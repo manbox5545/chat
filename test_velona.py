@@ -135,12 +135,9 @@ class ChatTests(unittest.TestCase):
     def test_iris_ui_voice_and_notebook(self):
         self.answer = json.dumps({'answer':'Light','speech':'Light hai','mood':'happy',
                                   'notes':[['Energy','Light carries energy.']], 'title':'Optics'})
-        result = {'candidates':[{'content':{'parts':[{'text':self.answer}]}}]}
-        stream = io.BytesIO(('data: '+json.dumps(result)+'\n').encode())
-        with patch.object(server,'GEMINI_API_KEY','demo'), \
-             patch.object(server,'open_gemini_stream',return_value=stream):
-            data = self.post('iris',model='standard',includeIrisDetails=True,
-                             tool='notebook',language='Hinglish')
+        with patch.object(iris.iris_ai,'reply',return_value=json.loads(self.answer)):
+            data = self.post('iris',model='gemini-3.5-flash-lite',
+                             includeIrisDetails=True,tool='notebook',language='Hinglish')
         self.assertEqual(data['reply'],'Light')
         self.assertEqual(data['speech'],'Light hai')
         self.assertEqual(data['lesson']['title'],'Optics')
