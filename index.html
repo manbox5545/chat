@@ -17,6 +17,9 @@
 <title>Mpoxel AI</title>
 
 <link rel="preconnect" href="https://cdn.jsdelivr.net">
+<link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin>
+<link rel="preconnect" href="https://securetoken.googleapis.com" crossorigin>
 <link rel="icon" type="image/jpeg" href="/favicon.jpg">
 <style>
 
@@ -2436,6 +2439,8 @@ body:not(.learning) #composer{display:none!important}
 <!-- APP LOGIC -->
 <script>
 const API_BASE_URL = 'https://chat-62cg.onrender.com';
+// Warm Render while Firebase restores the saved user or the sign-in window opens.
+void fetch(API_BASE_URL+'/health',{cache:'no-store',credentials:'omit'}).catch(()=>{});
 // Both views use the default Firebase app on this origin. Restore the session
 // before either view decides to ask for Google sign-in.
 let authReady;
@@ -2448,11 +2453,6 @@ async function restoreMpoxelSession(){
   const app=initializeApp({apiKey:'AIzaSyDFJXIQrmA00QtAQxFPxo_PU7gfUPx89og',authDomain:'mpoxel-ai.firebaseapp.com',projectId:'mpoxel-ai',storageBucket:'mpoxel-ai.firebasestorage.app',messagingSenderId:'448638852581',appId:'1:448638852581:web:dc34381f26b0b4a157630c',measurementId:'G-CWSRGPVCP2'});
   const auth=sdk.getAuth(app);
   await auth.authStateReady();
-  try {
-    await sdk.setPersistence(auth,sdk.indexedDBLocalPersistence);
-  } catch {
-    await sdk.setPersistence(auth,sdk.browserLocalPersistence);
-  }
   return {sdk,auth};
 }
 
@@ -4074,13 +4074,22 @@ async function boot(){
     active=user
     login.disabled=true
     authNotice.textContent='Opening your account…'
+    const waking=setTimeout(()=>{authNotice.textContent='Waking the account service…'},5000)
     const api=async(action,payload={},signal)=>{
       if(auth.currentUser?.uid!==user.uid)throw Error('Please sign in again.')
       const token=await user.getIdToken()
       const endpoint=action==='chat'?API_BASE_URL+'/api/chat':API+action
-      const response=await fetch(endpoint,{method:'POST',signal,
-        headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
-        body:JSON.stringify(payload)})
+      const accountController=action==='account'&&!signal?new AbortController():null
+      const accountTimeout=accountController?setTimeout(()=>accountController.abort(),90000):null
+      let response
+      try{
+        response=await fetch(endpoint,{method:'POST',signal:signal||accountController?.signal,
+          headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
+          body:JSON.stringify(payload)})
+      }catch(error){
+        if(accountController?.signal.aborted)throw Error('The account service is taking too long to start. Check your connection and tap Retry.')
+        throw error
+      }finally{if(accountTimeout)clearTimeout(accountTimeout)}
       const data=await response.json().catch(()=>({error:'Iris is unavailable. Please retry.'}))
       if(!response.ok||data.error){
         const error=Error(data.error||'Request failed.')
@@ -4101,7 +4110,7 @@ async function boot(){
       change.textContent='Sign out'
       change.onclick=signOut
       access.append(change)
-    }
+    }finally{clearTimeout(waking)}
   })
 }
 boot().catch(()=>{authNotice.textContent='Could not load Google sign-in.';login.disabled=false;login.hidden=false;login.textContent='Retry';login.onclick=()=>location.reload()})
@@ -4567,7 +4576,7 @@ function closeLive(call=liveCall){
  if(!call)return
  const active=liveCall===call
  if(active){liveSettle(call);liveCall=null;wanted=false;hearing=talking=false;liveMouth=0}
- clearTimeout(call.expiry);clearTimeout(call.disconnectTimer);clearInterval(call.frames);clearInterval(call.clock)
+ clearTimeout(call.expiry);clearTimeout(call.zeroTimer);clearTimeout(call.disconnectTimer);clearInterval(call.frames);clearInterval(call.clock)
  try{call.audioMeter?.source.disconnect();call.audioMeter?.stream.getTracks().forEach(track=>track.stop())}catch{}
  call.abort.abort()
  if(call.channel?.readyState==='open')try{call.channel.send(JSON.stringify({event_type:'interaction.cancel'}))}catch{}
@@ -4645,7 +4654,14 @@ async function startLive(){
   if(liveCall!==call){closeLive(call);return}
   call.expiresAt=Number(session.expiresAt)*1000
   call.opening=false
-  call.expiry=setTimeout(()=>{if(liveCall===call){closeLive(call);note.textContent='Your Live talk time ended. Start again when your plan allows.'}},Math.max(0,call.expiresAt-Date.now()-500))
+  call.expiry=setTimeout(()=>{
+   if(liveCall!==call)return
+   call.expired=true
+   label()
+   call.zeroTimer=setTimeout(()=>{
+    if(liveCall===call){closeLive(call);note.textContent='Your Live talk time ended. Start again when your plan allows.'}
+   },600)
+  },Math.max(0,call.expiresAt-Date.now()))
   call.clock=setInterval(()=>{if(liveCall===call)label()},1000)
   call.frames=setInterval(()=>{try{liveCamera(call)}catch{}},2000)
   note.textContent='Live voice connected. Speak naturally; you can interrupt Iris by speaking.'
@@ -4660,7 +4676,7 @@ async function startLive(){
 }
 function liveText(q){
  const call=liveCall
- if(!call||call.opening)return
+ if(!call||call.opening||call.expired)return
  try{
   liveCamera(call)
   liveSettle(call)

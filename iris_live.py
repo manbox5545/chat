@@ -128,8 +128,8 @@ def handle(db, uid, action, data, *, owner, transact, describe):
             if live and live.get('expires', 0) > now:
                 raise accounts.Denied('A Live call is already active. End it or wait for it to expire.')
             if live:
-                if live.get('startedAt'):
-                    until = int(live.get('expires', now)) + int(live.get('breakSeconds', 0))
+                if live.get('startedAt') and int(live.get('expires', now)) <= now:
+                    until = int(live['expires']) + int(live.get('breakSeconds', 0))
                     a['liveNextAt'] = max(int(a.get('liveNextAt', 0)), until)
                     if live.get('plan') == 'free':
                         a['liveLocked'] = True
@@ -193,14 +193,14 @@ def handle(db, uid, action, data, *, owner, transact, describe):
         live = a.get('live', {})
         if action == 'live-end':
             if live.get('id') == sid:
-                if live.get('startedAt'):
-                    ended_at = min(now, int(live.get('expires', now)))
+                expires = int(live.get('expires', 0))
+                if live.get('startedAt') and expires and expires <= now:
                     break_seconds = int(live.get('breakSeconds', 0))
                     if live.get('plan') == 'free':
                         a['liveLocked'] = True
                     elif break_seconds:
                         a['liveNextAt'] = max(
-                            int(a.get('liveNextAt', 0)), ended_at + break_seconds)
+                            int(a.get('liveNextAt', 0)), expires + break_seconds)
                 a.pop('live', None)
             return {'account': describe(a, now, owner)}
         if live.get('id') != sid or live.get('expires', 0) <= now or not live.get('startedAt'):
