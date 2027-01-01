@@ -5360,6 +5360,7 @@ setInterval(()=>{
 <!-- MPOXEL Winter 2027 -->
 <style id="mpoxelWinterStyles">
   #mpoxelWinterBanner {
+    position:relative; z-index:4;
     display:flex; align-items:center; justify-content:center; flex-wrap:wrap;
     gap:8px 12px; width:100%; padding:9px 16px; margin:0;
     color:#f4f9ff; background:linear-gradient(100deg,#0b1730,#173762 52%,#0c1934);
@@ -5414,6 +5415,17 @@ setInterval(()=>{
   }
   if (!canvas || !button || !banner || !canvas.getContext) return;
 
+  function placeWinterUI() {
+    const dialog = document.querySelector('dialog#access[open]');
+    const host = dialog || document.body;
+    if (banner.parentElement !== host) host.prepend(banner);
+    if (canvas.parentElement !== host) host.insertBefore(canvas, banner.nextSibling);
+  }
+  const dialogObserver = new MutationObserver(placeWinterUI);
+  dialogObserver.observe(document.body, {
+    subtree: true, childList: true, attributes: true, attributeFilter: ['open']
+  });
+
   const context = canvas.getContext('2d', { alpha: true });
   const label = button.querySelector('.winter-toggle-label');
   const state = button.querySelector('.winter-state');
@@ -5430,6 +5442,7 @@ setInterval(()=>{
   function expire() {
     if (Date.now() < expiresAt) return false;
     if (frame) cancelAnimationFrame(frame);
+    dialogObserver.disconnect();
     frame = 0;
     enabled = false;
     banner.remove();
@@ -5536,6 +5549,7 @@ setInterval(()=>{
   button.addEventListener('click', () => setEnabled(!enabled, true));
   window.setTimeout(expire, Math.max(0, expiresAt - Date.now()));
 
+  placeWinterUI();
   resize();
   setEnabled(enabled, false);
 })();
