@@ -4056,6 +4056,7 @@ const login = $('#login')
 const authNotice = $('#authNotice')
 access.oncancel = event => event.preventDefault()
 access.showModal()
+window.dispatchEvent(new Event('mpoxel-access-open'))
 
 async function boot(){
   const {sdk,auth}=await mpoxelAuth()
@@ -4102,6 +4103,7 @@ async function boot(){
       const initial=await api('account')
       start(user,api,initial)
       access.close()
+      window.dispatchEvent(new Event('mpoxel-access-close'))
     }catch(error){
       authNotice.textContent=error.message
       login.hidden=false;login.textContent='Retry'
@@ -5360,13 +5362,15 @@ setInterval(()=>{
 <!-- MPOXEL Winter 2027 -->
 <style id="mpoxelWinterStyles">
   #mpoxelWinterBanner {
-    position:relative; z-index:4;
+    position:fixed; z-index:2147483000;
+    top:max(8px, env(safe-area-inset-top)); left:50%; transform:translateX(-50%);
     display:flex; align-items:center; justify-content:center; flex-wrap:wrap;
-    gap:8px 12px; width:100%; padding:9px 16px; margin:0;
+    gap:8px 12px; width:min(620px, calc(100vw - 20px)); padding:8px 14px; margin:0;
     color:#f4f9ff; background:linear-gradient(100deg,#0b1730,#173762 52%,#0c1934);
-    border-bottom:1px solid rgba(190,224,255,.25);
+    border:1px solid rgba(190,224,255,.3); border-radius:14px;
+    box-shadow:0 8px 24px rgba(0,0,0,.28);
     font:500 12px/1.35 system-ui,-apple-system,"Segoe UI",sans-serif;
-    letter-spacing:.02em; text-align:center;
+    letter-spacing:.02em; text-align:center; pointer-events:auto;
   }
   #mpoxelWinterBanner .winter-mark { color:#bfeaff; font-size:16px; line-height:1; }
   #mpoxelWinterBanner strong { color:#fff; font-weight:750; letter-spacing:.08em; }
@@ -5384,8 +5388,8 @@ setInterval(()=>{
   #mpoxelWinterToggle .winter-state { color:#bfeaff; font-size:9px; letter-spacing:.1em; }
   #mpoxelWinterSnow { position:fixed; inset:0; width:100vw; height:100vh; z-index:2; pointer-events:none; }
   @media (max-width:480px) {
-    #mpoxelWinterBanner { gap:6px 9px; padding:8px 10px; font-size:11px; }
-    #mpoxelWinterBanner .winter-hint { flex-basis:100%; order:3; font-size:10px; }
+    #mpoxelWinterBanner { gap:0 8px; padding:7px 10px; font-size:11px; border-radius:12px; }
+    #mpoxelWinterBanner .winter-hint { display:none; }
   }
   @media (prefers-reduced-motion:reduce) {
     #mpoxelWinterToggle { transition:none; }
@@ -5421,6 +5425,9 @@ setInterval(()=>{
     if (banner.parentElement !== host) host.prepend(banner);
     if (canvas.parentElement !== host) host.insertBefore(canvas, banner.nextSibling);
   }
+  window.mpoxelWinterPlaceUI = placeWinterUI;
+  window.addEventListener('mpoxel-access-open', placeWinterUI);
+  window.addEventListener('mpoxel-access-close', placeWinterUI);
   const dialogObserver = new MutationObserver(placeWinterUI);
   dialogObserver.observe(document.body, {
     subtree: true, childList: true, attributes: true, attributeFilter: ['open']
