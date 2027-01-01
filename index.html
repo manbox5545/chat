@@ -5361,6 +5361,8 @@ setInterval(()=>{
 </script>
 <!-- MPOXEL Winter 2027 -->
 <style id="mpoxelWinterStyles">
+  body.mpoxel-winter-chat-route #mpoxelWinterBanner { top:68px; }
+  body.mpoxel-winter-chat-route #mpoxel-chat { padding-top:140px!important; }
   #mpoxelWinterBanner {
     position:fixed; inset:auto; z-index:2147483000;
     top:max(8px, env(safe-area-inset-top)); left:50%; right:auto; bottom:auto;
@@ -5417,9 +5419,11 @@ setInterval(()=>{
     banner?.remove();
     canvas?.remove();
     styles?.remove();
+    document.body.classList.remove('mpoxel-winter-chat-route');
     return;
   }
   if (!canvas || !button || !banner || !canvas.getContext) return;
+  document.body.classList.toggle('mpoxel-winter-chat-route', !new URLSearchParams(location.search).has('iris'));
 
   function placeWinterUI() {
     const dialog = document.querySelector('dialog#access[open]');
@@ -5457,6 +5461,7 @@ setInterval(()=>{
     banner.remove();
     canvas.remove();
     styles?.remove();
+    document.body.classList.remove('mpoxel-winter-chat-route');
     return true;
   }
 
