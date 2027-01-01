@@ -2299,6 +2299,70 @@ body:not(.learning) #composer{display:none!important}
  .break{break-before:page}
 }
 
+/* MPOXEL IRIS DARK THEME */
+:root{color-scheme:dark;color:#eaf0ff;background:#0a1020;--blue:#91b4ff;--line:#283650;--muted:#9aa9c2;--paper:#121c2e;accent-color:var(--blue)}
+html,body{background:#0a1020;color:#eaf0ff}
+body{background:radial-gradient(ellipse at 50% -20%,#233454 0,transparent 48%),#0a1020}
+button,select,input,textarea{color:#eaf0ff;background:#172238;border-color:#2a3953}
+button:not(:disabled):hover{background:#22314d}
+button.hot{background:#587ee8;color:#fff}
+button.hot:not(:disabled):hover{background:#7092f4}
+button.on{background:#123b33;color:#9ce8c2}
+:focus-visible{outline-color:#a8c6ff}
+a{color:#aec8ff}
+.back{color:#c4d5f3}
+.switch,#studyTabs{background:#162239;border:1px solid #273650}
+.switch button,#studyTabs button{color:#9babc4}
+.switch .selected,#studyTabs .selected{color:#e1ebff;background:#293955;box-shadow:none}
+#plans{background:#17243a;color:#c9dbff}
+main,.conversation,#studyPanel{background:linear-gradient(145deg,#121d30,#0e1728);border-color:#293751;box-shadow:0 12px 36px #0005}
+aside{background:radial-gradient(ellipse 60% 48% at 50% 42%,#203453,#15233a 63%,transparent),linear-gradient(145deg,#0f192c,#14243d 56%,#1b1c38)}
+.rings{border-color:#aac7ff55;box-shadow:0 0 0 36px #aac7ff0c,0 0 0 72px #aac7ff08}
+#status{color:#c9ddff;background:#142741}
+#camera{background:#0b1322;border:1px solid #2a3953}
+nav{background:#121d30e6;border:1px solid #2b3b56;box-shadow:0 8px 24px #0005}
+#hush{color:#ffb8c0}
+.choices{border-color:#27364f}
+.choices select,.choices button{background:#18253b;color:#eaf0ff}
+#log article:not(.me):before{color:#a9c3ff}
+#log .me{background:#253652;color:#eff4ff}
+#composer{background:#111b2d;border-color:#2b3b56}
+#composer:focus-within{border-color:#95b8ff}
+#q::placeholder{color:#91a0bb}
+#grounding{background:#101b2d;border-color:#293852}
+#searchEntry iframe{background:#101b2d}
+#sourceList a{color:#d1def6;background:#182946;border-color:#2b4166}
+.sourceClaim{border-color:#293852}
+.sourceClaim>span{color:#b8c5da}
+.sourceClaim a{background:#263958!important}
+#tools .toolgroup{background:#101b2d;border-color:#293852}
+#tools .toolgroup>span{color:#98a8c1}
+#tools .toolgroup>*:not(span){background:#18253b;color:#eaf0ff;border-color:#293852}
+#tools button:hover{background:#22314d!important}
+#sheet{background:var(--paper);border-color:#2b3a52}
+#editor{background:var(--paper);color:#eaf0ff}
+#editor h2,#editor h3{color:#b4caff}
+.questionCard,.qaCard{background:#121e31;border-color:#293850;color:#eaf0ff}
+.questionCard h3,.qaCard h4{color:#eaf0ff}
+.answerOption{background:#1a2941;color:#edf3ff;border-color:#304360}
+.answerOption:hover{background:#273a59}
+.answerOption.correct{background:#123b31;border-color:#2f8060;color:#b8f0d4}
+.answerOption.incorrect{background:#40232d;border-color:#8e4a5c;color:#ffd4da}
+.quizFeedback,.qaCard p{color:#b8c5da}
+.emptyState{background:#111c2e;color:#acbad0;border-color:#35435b}
+.qaCard small{color:#afc7ff}
+.qaSources a{color:#d1def6;background:#182946;border:1px solid #2b4166}
+dialog{background:#111b2d;color:#eaf0ff;border-color:#2b3b56;box-shadow:0 24px 90px #000b}
+dialog::backdrop{background:#030711c7;backdrop-filter:blur(9px)}
+.plan{background:#152137;border-color:#2c3a52}
+.plan.active{background:linear-gradient(#1b2a45,#121d30);border-color:#587cc1}
+.plan.active h3:after{color:#cfe0ff;background:#263b5b}
+.plan p{color:#cad6ea}
+.plan ul{color:#aebed4;border-color:#2c3a52}
+#paymentNotice,#customerNotice,#settingNotice{color:#9ec0ff}
+.client{border-color:#2b3b56}
+.client p{color:var(--muted)}
+#tools .toolgroup label{color:#aebed4}
 </style>
 <header>
   <div class="brand"><a class="back" href="./" title="Back to Mpoxel Chat" aria-label="Back to Mpoxel Chat">‹</a><span class="orb"></span>Iris</div>
@@ -4039,7 +4103,7 @@ bootAccount().catch(()=>authRetry('Check your internet connection and try again.
 function openIris(){
 'use strict';
 document.title='Iris · Mpoxel';
-document.querySelector('meta[name="theme-color"]').content='#f4f6fb';
+document.querySelector('meta[name="theme-color"]').content='#0a1020';
 const view=document.getElementById('irisView');
 document.querySelectorAll('head style, head link[rel="stylesheet"]').forEach(style=>style.remove());
 for(const href of [API_BASE_URL,'https://generativelanguage.googleapis.com']){
